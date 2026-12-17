@@ -57,6 +57,8 @@ export const PIECES = {
   S64: { label: "64 mm straight", short: "S64", part: "20-030", pack: 2, group: "Straight", ...straight(64) },
   S62: { label: "62 mm straight", short: "S62", part: "20-040", pack: 4, group: "Straight", ...straight(62) },
   F62: { label: "62 mm feeder track", short: "Feed", part: "20-041", pack: 1, group: "Straight", feeder: true, ...straight(62) },
+  X124: { label: "124 mm road crossing / rerailer", short: "X124", part: "20-021", pack: 1, group: "Straight", ...straight(124),
+    note: "In the M1 and M2 sets; check the pack size if buying separately" },
 
   R183_45: { label: "R183 45° curve", short: "R183", part: "20-172", pack: 4, group: "Curve", r: 183, deg: 45 },
   R282_45: { label: "R282 45° curve", short: "R282", part: "20-110", pack: 4, group: "Curve", r: 282, deg: 45 },

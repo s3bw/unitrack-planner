@@ -247,7 +247,36 @@ export function passingLoop(L, from, opts = {}) {
   return { A, B, out: { piece: B.id, end: 0 }, mainEnd: main.at };
 }
 
+const curves4 = rep({ type: "R315_45", side: "L" }, 4);
+
 export const PRESETS = {
+  m1: {
+    label: "Kato M1 basic oval (20-852, also in the starter sets)",
+    // 4 × S248, S124, rerailer, S62, feeder, 8 × R315: about 1.34 × 0.66 m
+    build() {
+      const L = newLayout();
+      const first = attach(L, null, "S248");
+      chain(L, { piece: first.id, end: 1 }, [
+        "S248", "X124", "S62", ...curves4,
+        "S248", "S248", "S124", "F62", ...curves4,
+      ]);
+      L.board = { w: 1400, h: 700 };
+      return L;
+    },
+  },
+  m2: {
+    label: "Kato M2 oval with passing siding (20-853)",
+    // 10 × S248, S124, rerailer, S62, feeder, 8 × R315 and a passing siding on #6 turnouts:
+    // about 2.0 m long, as Kato gives for the set
+    build() {
+      const L = newLayout();
+      const loop = passingLoop(L, null, { side: "R", straights: 2 });
+      let at = chain(L, loop.out, ["S62", "F62", ...curves4]).at;
+      at = chain(L, at, ["S248", "S248", "X124", "S248", "S248", "S248", ...curves4]).at;
+      L.board = { w: 2100, h: 800 };
+      return L;
+    },
+  },
   oval315: {
     label: "Oval, R315 curves",
     build() {

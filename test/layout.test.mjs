@@ -60,6 +60,26 @@ test("four passing loops: closed, 12 blocks, the right turnouts", () => {
   assert.ok(b.h > 600 && b.h < 700, "width " + b.h);
 });
 
+test("Kato M1 set: closes with the set's pieces", () => {
+  const L = PRESETS.m1.build();
+  const c = connections(L);
+  assert.equal(c.open.length, 0);
+  const n = Object.fromEntries(partsList(L, c).map((r) => [r.part, r.count]));
+  assert.deepEqual(n, { "20-000": 4, "20-020": 1, "20-021": 1, "20-040": 1, "20-041": 1, "20-120": 8 });
+});
+
+test("Kato M2 set: closes, the set's pieces, about 2019 mm long", () => {
+  const L = PRESETS.m2.build();
+  const c = connections(L);
+  assert.equal(c.open.length, 0);
+  const n = Object.fromEntries(partsList(L, c).map((r) => [r.part || r.key, r.count]));
+  assert.equal(n["20-000"], 10);
+  assert.equal(n["20-120"], 8);
+  assert.equal(n["20-202"], 1);
+  assert.equal(n["20-203"], 1);
+  assert.ok(near(bounds(L).w, 2019, 3), "length " + bounds(L).w);
+});
+
 test("longer loops make a longer layout", () => {
   const a = bounds(PRESETS.fourStations.build(2));
   const b = bounds(PRESETS.fourStations.build(3));

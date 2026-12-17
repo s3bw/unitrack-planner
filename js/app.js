@@ -9,11 +9,11 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("view");
 const ctx = canvas.getContext("2d");
 
-const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "R315_45", "R315_15", "R282_45", "R183_45",
+const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "X124", "R315_45", "R315_15", "R282_45", "R183_45",
   "R481_15", "R718_15", "T6"];
 
 const state = {
-  L: loadSaved() || PRESETS.fourStations.build(),
+  L: loadSaved() || PRESETS.m1.build(),
   view: { cx: 0, cy: 0, scale: 0.3 }, // world mm at the centre, pixels per mm
   sel: null, // { kind: "end"|"piece"|"joint", ... }
   side: "L",
@@ -411,7 +411,7 @@ function refreshTools() {
   $("sideL").classList.toggle("on", state.side === "L");
   $("sideR").classList.toggle("on", state.side === "R");
   const sel = state.sel;
-  $("del").disabled = !(sel?.kind === "piece" || (sel?.kind === "end" && state.last && sel.piece === state.last.id));
+  $("del").disabled = !(sel?.kind === "piece" || sel?.kind === "end");
   $("jointTools").hidden = sel?.kind !== "joint";
   if (sel?.kind === "joint") {
     const st = state.L.joints[sel.key] || "";
@@ -491,6 +491,8 @@ function tap(px, py) {
   if (end) {
     state.sel = { kind: "end", piece: end.piece, end: end.end };
     state.last = null;
+    const p = findPiece(state.L, end.piece);
+    hint(`End of ${PIECES[p.type].label}: pick a piece to join on here, or Delete to remove this piece`);
   } else {
     const joint = conn.joints.find((j) => hit(j.x, j.y, 16));
     if (joint) {
@@ -535,7 +537,8 @@ $("flip").onclick = () => {
   redoLast({ via: (last.via + 1) % n });
 };
 $("del").onclick = () => {
-  const id = state.sel?.kind === "piece" ? state.sel.id : state.last?.id;
+  // a selected piece, or the piece a selected end belongs to
+  const id = state.sel?.kind === "piece" ? state.sel.id : state.sel?.kind === "end" ? state.sel.piece : null;
   if (!id) return;
   snapshot();
   const p = findPiece(state.L, id);

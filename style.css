@@ -235,3 +235,5 @@ table.parts .note { color: var(--muted); font-size: 12px; }
 .c-gap { color: var(--gap); }
 .c-feed { color: var(--feed); }
 .sw { font-size: 12px; font-weight: 700; }
+.menu-label { font-size: 12px; color: var(--muted); padding: 6px 12px 2px; }
+.joint[hidden] { display: none; }
