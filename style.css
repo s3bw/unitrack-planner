@@ -264,3 +264,7 @@ table.parts tfoot td { font-weight: 600; border-top: 2px solid var(--line); padd
 .tools::-webkit-scrollbar { display: none; }
 .tools > * { flex: 0 0 auto; }
 @media (max-width: 480px) { .tools button { padding: 7px 10px; } }
+#carTools[hidden] { display: none; }
+#carTools .seg button { min-width: 38px; font-size: 18px; line-height: 1; }
+#carCount { font-size: 12px; min-width: 44px; }
+.tools [hidden] { display: none !important; }

@@ -1,5 +1,6 @@
 import { PIECES, TIERS, shapeOf, hasSide, clampLen } from "./catalog.js";
 import { SCENERY, addScenery, removeScenery, findScenery, hitScenery, snapPlatform } from "./scenery.js";
+import { CAR, MAX_CARS, trainCars, nearestTrack, addTrain, moveTrain, hitTrain, trainLength } from "./train.js";
 import { autoJoin, describeSteps } from "./autojoin.js";
 import {
   newLayout, attach, removePiece, connections, blocks, partsList, bounds, trackLength,
@@ -14,7 +15,12 @@ const ctx = canvas.getContext("2d");
 
 const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "X124", "R315_45", "R315_15", "R282_45", "R348_45", "R183_45",
   "R481_15", "R718_15", "T6", "T4", "XP", "S60", "E62"];
-const SCENE_PALETTE = ["platform", "station", "shop", "tree"];
+const SCENE_PALETTE = ["train", "platform", "station", "shop", "tree"];
+const isTrain = (it) => it.kind === "train";
+// hit test for any scenery item, the train included
+function hitItem(it, x, y, slack) {
+  return isTrain(it) ? hitTrain(state.L, it, x, y, slack) : hitScenery(it, x, y, slack);
+}
 
 const state = {
   L: loadSaved() || PRESETS.m1.build(),
@@ -44,6 +50,7 @@ function snapshot() {
   if (state.undo.length > 100) state.undo.shift();
 }
 function changed() {
+  state.L.scenery = state.L.scenery.filter((t) => !isTrain(t) || findPiece(state.L, t.piece));
   state.conn = connections(state.L);
   save();
   render();
@@ -86,7 +93,7 @@ function render() {
   const selPiece = state.sel?.kind === "piece" ? state.sel.id : null;
 
   // scenery sits under the track
-  for (const item of state.L.scenery) drawScenery(item, state.sel?.kind === "scenery" && state.sel.id === item.id);
+  for (const item of state.L.scenery) if (!isTrain(item)) drawScenery(item, state.sel?.kind === "scenery" && state.sel.id === item.id);
 
   // roadbed
   for (const p of state.L.pieces) {
@@ -106,6 +113,8 @@ function render() {
       else strokeLine(line);
     }
   }
+  // trains ride on top of the rails
+  for (const item of state.L.scenery) if (isTrain(item)) drawTrain(item, state.sel?.kind === "scenery" && state.sel.id === item.id);
   // piece borders and labels
   for (const p of state.L.pieces) {
     if (k > 0.35) {
@@ -221,8 +230,67 @@ function drawScenery(item, selected, alpha = 1) {
   }
 }
 
+// The little red train, seen from above: one rounded box per car, cabs at both ends
+function drawTrain(t, selected, alpha = 1) {
+  const cars = trainCars(state.L, t, state.conn);
+  const k = state.view.scale;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const L2 = CAR.length / 2, w2 = CAR.width / 2;
+  cars.forEach((c, i) => {
+    const ang = Math.atan2(c.front.y - c.back.y, c.front.x - c.back.x);
+    const mx = (c.front.x + c.back.x) / 2, my = (c.front.y + c.back.y) / 2;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(sx(mx), sy(my));
+    ctx.scale(k, -k);
+    ctx.rotate(ang);
+    ctx.lineWidth = 1 / k;
+    // body
+    ctx.fillStyle = dark ? "#e2463f" : "#cf2a27";
+    roundRect(-L2, -w2, CAR.length, CAR.width, 4);
+    ctx.fill();
+    // roof: a pale strip with vents
+    ctx.fillStyle = dark ? "#c9c9c9" : "#ececec";
+    ctx.fillRect(-L2 + 12, -3.5, CAR.length - 24, 7);
+    ctx.fillStyle = dark ? "#8a8a8a" : "#a5a5a5";
+    for (let v = -L2 + 22; v < L2 - 20; v += 26) ctx.fillRect(v, -2.5, 9, 5);
+    // a pantograph on the second car
+    if (i === 1) {
+      ctx.strokeStyle = "#444"; ctx.lineWidth = 1.2 / k + 0.6;
+      ctx.beginPath(); ctx.moveTo(-10, -6); ctx.lineTo(10, 6); ctx.moveTo(-10, 6); ctx.lineTo(10, -6); ctx.stroke();
+    }
+    // cabs: dark windscreens at the front of the first car and the back of the last
+    ctx.fillStyle = "#1d2228";
+    if (i === 0) roundRect(L2 - 7, -w2 + 2, 5, CAR.width - 4, 2), ctx.fill();
+    if (i === cars.length - 1) roundRect(-L2 + 2, -w2 + 2, 5, CAR.width - 4, 2), ctx.fill();
+    // headlights on the leading end
+    if (i === 0) {
+      ctx.fillStyle = "#ffe9a3";
+      ctx.beginPath(); ctx.arc(L2 - 1.2, -w2 + 4, 1.4, 0, Math.PI * 2); ctx.arc(L2 - 1.2, w2 - 4, 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = selected ? css("--accent") : "rgba(0,0,0,0.45)";
+    ctx.lineWidth = (selected ? 2.5 : 1) / k;
+    roundRect(-L2, -w2, CAR.length, CAR.width, 4);
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r); ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h); ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
 // The piece being dragged in from the tray, where it would land
 function drawGhost(g) {
+  if (g.scenery && g.kind === "train") {
+    const at = nearestTrack(state.L, g.wx, g.wy, 80);
+    if (at) drawTrain({ kind: "train", piece: at.piece, route: at.route, u: at.u, dir: 1, cars: 2 }, false, 0.6);
+    return;
+  }
   if (g.scenery) {
     drawScenery({ kind: g.kind, x: g.wx, y: g.wy, rot: g.rot || 0 }, false, 0.6);
     return;
@@ -454,6 +522,7 @@ function iconFor(type) {
 
 function sceneryIcon(kind) {
   const shapes = {
+    train: `<rect x="2" y="7" width="19" height="8" rx="2" fill="#cf2a27"/><rect x="23" y="7" width="19" height="8" rx="2" fill="#cf2a27"/><rect x="4.5" y="9.5" width="15" height="3" fill="#ececec"/><rect x="25.5" y="9.5" width="15" height="3" fill="#ececec"/><rect x="38" y="8" width="2" height="6" fill="#1d2228"/>`,
     tree: `<circle cx="22" cy="11" r="8" fill="#5c9a46"/><circle cx="20" cy="9" r="4" fill="#79b65f"/>`,
     shop: `<rect x="12" y="4" width="20" height="14" fill="#c0644b"/><path d="M12 4l7 7h6l7-7M12 18l7-7M32 18l-7-7" stroke="rgba(0,0,0,.35)" fill="none"/>`,
     station: `<rect x="3" y="6" width="38" height="11" fill="#7d8fa8"/><path d="M8 11.5h28" stroke="rgba(0,0,0,.35)"/>`,
@@ -469,8 +538,8 @@ function buildPalette() {
     return `<button data-piece="${t}" title="${p.label} (${TIERS[p.tier].label.toLowerCase()})">${tier}${iconFor(t)}<span class="lbl">${p.short}</span><span class="grp">${p.group}</span></button>`;
   });
   const scene = SCENE_PALETTE.map((k) => {
-    const d = SCENERY[k];
-    return `<button data-scenery="${k}" title="${d.label}: ${d.note}">${sceneryIcon(k)}<span class="lbl">${d.short}</span><span class="grp">Scenery</span></button>`;
+    const d = k === "train" ? { label: "Train", short: "Train", note: "A little red train, with 20 m cars at N gauge size" } : SCENERY[k];
+    return `<button data-scenery="${k}" title="${d.label}: ${d.note}">${sceneryIcon(k)}<span class="lbl">${d.short}</span><span class="grp">${k === "train" ? "Scale" : "Scenery"}</span></button>`;
   });
   $("palette").innerHTML = track.join("") + `<span class="pal-sep" aria-hidden="true"></span>` + scene.join("");
   $("palette").onclick = (ev) => {
@@ -527,7 +596,7 @@ const trayUp = (e) => {
   trayDrag.suppressClick = true;
   setTimeout(() => { trayDrag.suppressClick = false; }, 400);
   if (!g || e.type === "pointercancel") { render(); return; }
-  if (g.scenery) { placeScenery(g.kind, g.wx, g.wy); return; }
+  if (g.scenery) { placeScenery(g.kind, g.wx, g.wy, true); return; }
   snapshot();
   const inst = ghostPiece(g);
   inst.id = state.L.nextId++;
@@ -542,7 +611,18 @@ const trayUp = (e) => {
 document.addEventListener("pointerup", trayUp);
 document.addEventListener("pointercancel", trayUp);
 
-function placeScenery(kind, x, y) {
+function placeScenery(kind, x, y, dropped = false) {
+  if (kind === "train") {
+    const near = nearestTrack(state.L, x, y, dropped ? 80 : Infinity);
+    if (!near) { hint(dropped ? "Drop the train onto some track" : "Lay some track first, then add the train"); render(); return; }
+    snapshot();
+    const t = addTrain(state.L, x, y, 2);
+    state.sel = { kind: "scenery", id: t.id };
+    state.last = null;
+    changed();
+    hint(trainHint(t) + ". Use + to add cars, drag it along the track");
+    return;
+  }
   snapshot();
   const item = addScenery(state.L, kind, x, y, 0);
   const snapped = snapPlatform(item, state.L.pieces.flatMap((p) => piecePolylines(p)));
@@ -628,6 +708,20 @@ function refreshTools() {
   const sel = state.sel;
   $("del").disabled = !(sel?.kind === "piece" || sel?.kind === "end" || sel?.kind === "scenery");
   $("rotate").hidden = !(sel?.kind === "piece" || sel?.kind === "scenery");
+  const tr = sel?.kind === "scenery" ? findScenery(state.L, sel.id) : null;
+  const onTrain = tr && isTrain(tr);
+  $("rotate").textContent = onTrain ? "Turn round" : "Rotate";
+  $("carTools").hidden = !onTrain;
+  // track tools have nothing to do with scenery, so make room
+  const scen = sel?.kind === "scenery";
+  document.querySelector(".tools > .seg").hidden = scen;
+  $("flip").hidden = scen;
+  $("join").hidden = scen;
+  if (onTrain) {
+    $("carCount").textContent = `${tr.cars} car${tr.cars > 1 ? "s" : ""}`;
+    $("carLess").disabled = tr.cars <= 1;
+    $("carMore").disabled = tr.cars >= MAX_CARS;
+  }
   const xp = sel?.kind === "piece" ? findPiece(state.L, sel.id) : null;
   const adj = xp && PIECES[xp.type].adjustable;
   $("lenTools").hidden = !adj;
@@ -691,7 +785,12 @@ canvas.addEventListener("pointermove", (e) => {
     const ddx = mx - gesture.lx, ddy = my - gesture.ly;
     gesture.lx = mx; gesture.ly = my;
     const g = gesture.grab;
-    if (g.kind === "scenery") {
+    if (g.kind === "train") {
+      const t = findScenery(state.L, g.id);
+      g.fx += ddx; g.fy += ddy;
+      const at = nearestTrack(state.L, g.fx, g.fy);
+      if (t && at) moveTrain(t, at);
+    } else if (g.kind === "scenery") {
       const item = findScenery(state.L, g.id);
       if (item) { item.x += ddx; item.y += ddy; }
     } else {
@@ -729,11 +828,22 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 const clampScale = (s) => Math.min(6, Math.max(0.03, s));
 
+function trainHint(t) {
+  return `Train: ${t.cars} car${t.cars > 1 ? "s" : ""}, ${(trainLength(t) / 1000).toFixed(2)} m long`;
+}
+
 function grabTarget(px, py) {
   const sel = state.sel;
   if (sel?.kind === "scenery") {
     const item = findScenery(state.L, sel.id);
-    if (item && hitScenery(item, wx(px), wy(py), 10 / state.view.scale)) return { kind: "scenery", id: item.id };
+    if (item && hitItem(item, wx(px), wy(py), 10 / state.view.scale)) {
+      if (isTrain(item)) {
+        // follow the train's front by how far the pointer moves, so it doesn't jump
+        const front = trainCars(state.L, item, state.conn)[0]?.front;
+        return { kind: "train", id: item.id, fx: front?.x ?? wx(px), fy: front?.y ?? wy(py) };
+      }
+      return { kind: "scenery", id: item.id };
+    }
   }
   if (sel?.kind === "piece") {
     const p = pickPiece(px, py);
@@ -743,7 +853,8 @@ function grabTarget(px, py) {
 }
 
 function finishMove(g) {
-  if (g.kind === "scenery") {
+  if (g.kind === "train") { /* already on the track */ }
+  else if (g.kind === "scenery") {
     const item = findScenery(state.L, g.id);
     if (item && snapPlatform(item, state.L.pieces.flatMap((p) => piecePolylines(p)), 30)) hint("Platform lined up beside the track");
   } else if (snapPieces(state.L, g.ids)) hint("Joined up");
@@ -766,7 +877,10 @@ function tap(px, py) {
       hint("Joint: Normal passes power on, Gap cuts it (a block edge), Feed brings power in");
     } else {
       const piece = pickPiece(px, py);
-      const item = piece ? null : [...state.L.scenery].reverse().find((it) => hitScenery(it, wx(px), wy(py), 6 / state.view.scale));
+      // the train sits on top of the track, so it gets the first chance
+      const train = state.L.scenery.find((it) => isTrain(it) && hitItem(it, wx(px), wy(py), 4 / state.view.scale));
+      const item = train || (piece ? null : [...state.L.scenery].reverse().find((it) => hitItem(it, wx(px), wy(py), 6 / state.view.scale)));
+      if (train) { state.sel = { kind: "scenery", id: train.id }; hint(trainHint(train) + ". Drag it along the track"); render(); refreshTools(); return; }
       state.sel = piece ? { kind: "piece", id: piece.id } : item ? { kind: "scenery", id: item.id } : null;
       if (piece) {
         const n = groupOf(state.L, piece.id, conn).size;
@@ -816,7 +930,14 @@ $("del").onclick = () => {
   if (!id) return;
   snapshot();
   const p = findPiece(state.L, id);
+  // a train standing on this piece moves to the nearest track that's left
+  const homeless = state.L.scenery.filter((t) => isTrain(t) && t.piece === id)
+    .map((t) => ({ t, front: trainCars(state.L, t, state.conn)[0]?.front }));
   removePiece(state.L, id);
+  for (const { t, front } of homeless) {
+    const at = front && nearestTrack(state.L, front.x, front.y);
+    if (at) moveTrain(t, at); else removeScenery(state.L, t.id);
+  }
   state.sel = null;
   state.last = null;
   // select the end the piece was attached to, so the next piece goes there
@@ -832,6 +953,7 @@ $("rotate").onclick = () => {
   if (sel?.kind === "scenery") {
     const item = findScenery(state.L, sel.id);
     if (!item) return;
+    if (isTrain(item)) { snapshot(); item.dir = -item.dir; changed(); hint("Turned round"); return; }
     snapshot(); item.rot = (item.rot + 15) % 360; changed();
   } else if (sel?.kind === "piece") {
     const p = findPiece(state.L, sel.id);
@@ -843,6 +965,15 @@ $("rotate").onclick = () => {
     snapshot(); rotatePieces(state.L, ids, 15, cx, cy); changed();
   }
 };
+for (const [id, step] of [["carLess", -1], ["carMore", 1]]) {
+  $(id).onclick = () => {
+    const t = state.sel?.kind === "scenery" ? findScenery(state.L, state.sel.id) : null;
+    if (!t || !isTrain(t)) return;
+    const n = Math.min(MAX_CARS, Math.max(1, t.cars + step));
+    if (n === t.cars) return;
+    snapshot(); t.cars = n; changed(); hint(trainHint(t));
+  };
+}
 let lenSnap = false;
 $("lenIn").oninput = () => {
   const p = state.sel?.kind === "piece" ? findPiece(state.L, state.sel.id) : null;

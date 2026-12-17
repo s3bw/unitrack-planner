@@ -12,6 +12,7 @@ The **?** button in the app explains all of this too, and opens by itself the fi
 - Tap any orange dot (an open end) to build from there instead, or drag a piece up out of the tray: drop it on an open end to join it there, or anywhere else to leave it loose.
 - Select a piece and drag it to move it and everything joined to it; it snaps onto a nearby open end when you let go. **Rotate** turns the selection by 15°.
 - The expansion track stretches from 78 to 108 mm. Laid pointing at an open end in that range, it fits itself; select it to set the length with a slider.
+- **Train** (in the tray's scenery section) puts a little red train on the track for scale: 133 mm cars, the size of a 20 m Japanese EMU car at 1:150. It follows curves and takes the straight route through points. Select it to add or remove cars (1–10), drag it along the track, or turn it round.
 - The tray ends with top-down scenery mock-ups (platform, station building, shop, tree) at roughly N gauge size. A platform dropped by track lines up beside it, and between a passing loop's tracks it fits as an island platform. Scenery isn't on the parts list.
 - **Left / Right** sets which way curves and turnouts bend. Changing it straight after placing a piece redoes that piece.
 - **Flip** attaches the piece just placed by its other end. For a turnout it steps through all three ends, so you can come into it from the straight or diverging side.
@@ -59,4 +60,5 @@ node --test test/*.test.mjs
 - `js/layout.js`: placing pieces, finding joints and gaps, blocks, the parts list, the examples
 - `js/autojoin.js`: the Join search
 - `js/scenery.js`: the scenery mock-ups
+- `js/train.js`: the scale train and walking along the track
 - `js/app.js`: the canvas, touch input and panels

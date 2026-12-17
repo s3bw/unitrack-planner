@@ -99,8 +99,11 @@
       </dl>
       <p>The Parts panel counts your blocks and warns about any without a feed. <b>Add a feed to every block</b> there puts one in each for you.</p>
 
+      <h3>The train</h3>
+      <p>The first thing in the scenery part of the tray is a little red train, to give a sense of scale. Its cars are the size of a 20 m Japanese commuter car in N gauge: 133 mm each, over the couplers. Drop it on track and it follows the curves. Select it to add or take off cars with <b>+</b> and <b>−</b> (up to 10), drag it along the track, or <b>Turn round</b> to face the other way. At the points it takes the straight route. Use it to check a train fits a passing loop between the turnouts, or alongside a platform.</p>
+
       <h3>Scenery</h3>
-      <p>At the end of the tray are top-down mock-ups of a platform, a station building, a shop and a tree, at roughly N gauge size, for seeing how much room the layout leaves. Tap one to drop it in the middle of the screen, or drag it to where you want it. A platform dropped next to track lines itself up beside it: between the two tracks of a passing loop it fits as an island platform. Select scenery to drag it, Rotate it or Delete it. Scenery isn't on the parts list.</p>
+      <p>After the train come top-down mock-ups of a platform, a station building, a shop and a tree, at roughly N gauge size, for seeing how much room the layout leaves. Tap one to drop it in the middle of the screen, or drag it to where you want it. A platform dropped next to track lines itself up beside it: between the two tracks of a passing loop it fits as an island platform. Select scenery to drag it, Rotate it or Delete it. Scenery isn't on the parts list.</p>
 
       <h3>Moving around</h3>
       <p>Drag on an empty part of the board to pan. Pinch, or scroll with a mouse, to zoom. Parts → Fit to screen brings the whole layout back into view.</p>
@@ -129,6 +132,13 @@
         </span>
       </span>
       <button id="rotate" title="Turn the selected scenery, or the selected track and everything joined to it, by 15°" hidden>Rotate</button>
+      <span id="carTools" class="joint" hidden>
+        <span class="seg" role="group" aria-label="Cars in the train">
+          <button id="carLess" title="One car fewer" aria-label="One car fewer">−</button>
+          <button id="carMore" title="One car more" aria-label="One car more">+</button>
+        </span>
+        <output id="carCount"></output>
+      </span>
       <span id="lenTools" class="joint" hidden>
         <span class="tag">Length</span>
         <input id="lenIn" type="range" min="78" max="108" step="0.5" aria-label="Expansion track length in mm">
