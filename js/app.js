@@ -1,0 +1,630 @@
+import { PIECES, shapeOf, hasSide } from "./catalog.js";
+import {
+  newLayout, attach, removePiece, connections, blocks, partsList, bounds, trackLength,
+  piecePolylines, worldEnds, findPiece, PRESETS, serialize, deserialize, autoFeeds,
+} from "./layout.js";
+
+const STORE = "unitrack-planner-layout";
+const $ = (id) => document.getElementById(id);
+const canvas = $("view");
+const ctx = canvas.getContext("2d");
+
+const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "R315_45", "R315_15", "R282_45", "R183_45",
+  "R481_15", "R718_15", "T6"];
+
+const state = {
+  L: loadSaved() || PRESETS.fourStations.build(),
+  view: { cx: 0, cy: 0, scale: 0.3 }, // world mm at the centre, pixels per mm
+  sel: null, // { kind: "end"|"piece"|"joint", ... }
+  side: "L",
+  last: null, // the piece just placed, and how, so Left/Right and Flip can redo it
+  undo: [],
+  conn: null,
+};
+
+// ---- storage -------------------------------------------------------------------
+function loadSaved() {
+  try {
+    const t = localStorage.getItem(STORE);
+    return t ? deserialize(t) : null;
+  } catch {
+    return null;
+  }
+}
+function save() {
+  try { localStorage.setItem(STORE, serialize(state.L)); } catch { /* storage can be unavailable */ }
+}
+function snapshot() {
+  state.undo.push(serialize(state.L));
+  if (state.undo.length > 100) state.undo.shift();
+}
+function changed() {
+  state.conn = connections(state.L);
+  save();
+  render();
+  refreshTools();
+  if (!$("parts").hidden) renderParts();
+}
+
+// ---- view ------------------------------------------------------------------------
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+let W = 0, H = 0, dpr = 1;
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect();
+  W = r.width; H = r.height;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  render();
+}
+const sx = (x) => (x - state.view.cx) * state.view.scale + W / 2;
+const sy = (y) => H / 2 - (y - state.view.cy) * state.view.scale;
+const wx = (px) => (px - W / 2) / state.view.scale + state.view.cx;
+const wy = (py) => (H / 2 - py) / state.view.scale + state.view.cy;
+
+function fit() {
+  const b = bounds(state.L);
+  if (!b) { state.view = { cx: 300, cy: 0, scale: 0.6 }; return; }
+  state.view.cx = (b.x0 + b.x1) / 2;
+  state.view.cy = (b.y0 + b.y1) / 2;
+  state.view.scale = Math.min((W - 40) / b.w, (H - 70) / b.h, 3);
+}
+
+function render() {
+  if (!W) return;
+  const conn = state.conn || (state.conn = connections(state.L));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  drawGrid();
+  drawBoard();
+  const k = state.view.scale;
+  const selPiece = state.sel?.kind === "piece" ? state.sel.id : null;
+
+  // roadbed
+  for (const p of state.L.pieces) {
+    ctx.strokeStyle = p.id === selPiece ? css("--accent") : css("--roadbed");
+    ctx.globalAlpha = p.id === selPiece ? 0.55 : 1;
+    ctx.lineWidth = Math.max(25 * k, 3);
+    ctx.lineCap = "butt";
+    for (const line of piecePolylines(p)) strokeLine(line);
+  }
+  ctx.globalAlpha = 1;
+  // rails, 9 mm apart
+  for (const p of state.L.pieces) {
+    ctx.strokeStyle = css("--rail");
+    ctx.lineWidth = Math.max(1.2 * k, 0.8);
+    for (const line of piecePolylines(p)) {
+      if (k > 0.25) { strokeOffset(line, 4.5); strokeOffset(line, -4.5); }
+      else strokeLine(line);
+    }
+  }
+  // piece borders and labels
+  for (const p of state.L.pieces) {
+    if (k > 0.35) {
+      for (const e of worldEnds(p)) tick(e, css("--paper"), 25);
+    }
+    if (k > 0.5) label(p);
+  }
+  // joints
+  for (const j of conn.joints) {
+    const st = state.L.joints[j.key];
+    const isSel = state.sel?.kind === "joint" && state.sel.key === j.key;
+    if (st === "ins") tick(j.a, css("--gap"), 34, 4);
+    if (st === "feed") dot(j.x, j.y, 7, css("--feed"), "F");
+    if (isSel) ring(j.x, j.y, 13, css("--accent"));
+  }
+  // gaps between ends that nearly meet
+  for (const g of conn.gaps) {
+    ctx.strokeStyle = css("--gap");
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sx(g.a.x), sy(g.a.y));
+    ctx.lineTo(sx(g.b.x), sy(g.b.y));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = css("--gap");
+    ctx.font = "600 12px system-ui";
+    ctx.fillText(`${g.d.toFixed(1)} mm gap${g.turn > 1 ? `, ${g.turn.toFixed(0)}° out` : ""}`,
+      sx((g.a.x + g.b.x) / 2) + 8, sy((g.a.y + g.b.y) / 2) - 8);
+  }
+  // open ends
+  for (const e of conn.open) {
+    const isSel = state.sel?.kind === "end" && state.sel.piece === e.piece && state.sel.end === e.end;
+    arrow(e, isSel ? css("--accent") : css("--open"), isSel);
+  }
+  if (!state.L.pieces.length) {
+    ctx.fillStyle = css("--muted");
+    ctx.font = "15px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText("Pick a piece below to start", W / 2, H / 2);
+    ctx.textAlign = "start";
+  }
+  renderStatus(conn);
+}
+
+function drawGrid() {
+  const k = state.view.scale;
+  const step = k > 0.8 ? 50 : k > 0.25 ? 100 : 500;
+  ctx.strokeStyle = css("--line");
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = Math.floor(wx(0) / step) * step; x < wx(W); x += step) { ctx.moveTo(sx(x), 0); ctx.lineTo(sx(x), H); }
+  for (let y = Math.floor(wy(H) / step) * step; y < wy(0); y += step) { ctx.moveTo(0, sy(y)); ctx.lineTo(W, sy(y)); }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawBoard() {
+  const b = bounds(state.L);
+  const { w, h } = state.L.board;
+  if (!b || !w || !h) return;
+  // centre the board on the layout
+  const x0 = (b.x0 + b.x1) / 2 - w / 2, y0 = (b.y0 + b.y1) / 2 - h / 2;
+  ctx.strokeStyle = css("--muted");
+  ctx.setLineDash([8, 6]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(sx(x0), sy(y0 + h), w * state.view.scale, h * state.view.scale);
+  ctx.setLineDash([]);
+  ctx.fillStyle = css("--muted");
+  ctx.font = "12px system-ui";
+  ctx.fillText(`Board ${w} × ${h} mm`, sx(x0) + 4, sy(y0 + h) - 6);
+}
+
+function strokeLine(pts) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
+  ctx.stroke();
+}
+function strokeOffset(pts, off) {
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+    const x = pts[i].x - (dy / l) * off, y = pts[i].y + (dx / l) * off;
+    i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y));
+  }
+  ctx.stroke();
+}
+// a short bar across the track at an end
+function tick(e, color, len, width = 1.5) {
+  const a = (e.a * Math.PI) / 180, k = state.view.scale;
+  const nx = -Math.sin(a), ny = Math.cos(a);
+  const h = Math.max((len / 2) * k, 6);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(sx(e.x) + nx * h, sy(e.y) - ny * h);
+  ctx.lineTo(sx(e.x) - nx * h, sy(e.y) + ny * h);
+  ctx.stroke();
+}
+function dot(x, y, r, color, text) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(sx(x), sy(y), r, 0, Math.PI * 2); ctx.fill();
+  if (text) {
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 9px system-ui";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, sx(x), sy(y) + 0.5);
+    ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+  }
+}
+function ring(x, y, r, color) {
+  ctx.strokeStyle = color; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(sx(x), sy(y), r, 0, Math.PI * 2); ctx.stroke();
+}
+function arrow(e, color, big) {
+  const a = (e.a * Math.PI) / 180;
+  const r = big ? 11 : 8;
+  const px = sx(e.x), py = sy(e.y);
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px - Math.cos(a) * r * 0.5, py + Math.sin(a) * r * 0.5);
+  ctx.lineTo(px + Math.cos(a) * r * 0.6, py - Math.sin(a) * r * 0.6);
+  ctx.stroke();
+}
+function label(p) {
+  const lines = piecePolylines(p);
+  const line = lines[0];
+  const m = line[Math.floor(line.length / 2)];
+  ctx.fillStyle = css("--ink");
+  ctx.globalAlpha = 0.7;
+  ctx.font = "11px system-ui";
+  ctx.textAlign = "center";
+  const sideTxt = hasSide(p.type) ? (p.side === "L" ? " L" : " R") : "";
+  ctx.fillText(PIECES[p.type].short + sideTxt, sx(m.x), sy(m.y) - Math.max(16 * state.view.scale, 8) - 2);
+  ctx.textAlign = "start";
+  ctx.globalAlpha = 1;
+}
+
+function renderStatus(conn) {
+  const b = bounds(state.L);
+  const bl = blocks(state.L, conn);
+  const parts = [];
+  parts.push(`<b>${state.L.pieces.length}</b> pieces`);
+  if (b) parts.push(`${(b.w / 1000).toFixed(2)} × ${(b.h / 1000).toFixed(2)} m`);
+  if (conn.joints.some((j) => state.L.joints[j.key] === "ins")) parts.push(`${bl.length} blocks`);
+  if (conn.open.length) parts.push(`${conn.open.length} open ends`);
+  if (conn.gaps.length) parts.push(`<span class="warn">${conn.gaps.length} gap${conn.gaps.length > 1 ? "s" : ""}</span>`);
+  $("status").innerHTML = parts.join(" · ");
+}
+
+// ---- parts panel ----------------------------------------------------------------
+function renderParts() {
+  const L = state.L;
+  const conn = state.conn;
+  const b = bounds(L);
+  const rows = partsList(L, conn);
+  const bl = blocks(L, conn);
+  const hasGaps = conn.joints.some((j) => L.joints[j.key] === "ins");
+  const unfed = bl.filter((g) => !g.fed).length;
+  const fits = b && b.w <= L.board.w && b.h <= L.board.h;
+  const fitsTurned = b && b.h <= L.board.w && b.w <= L.board.h;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  $("partsBody").innerHTML = `
+    <dl class="facts">
+      <dt>Size</dt><dd>${b ? `${Math.round(b.w)} × ${Math.round(b.h)} mm` : "–"}</dd>
+      <dt>Track</dt><dd>${(trackLength(L) / 1000).toFixed(2)} m</dd>
+      ${hasGaps ? `<dt>Blocks</dt><dd>${bl.length}${unfed ? ` <span class="bad">(${unfed} without a feed)</span>` : ` <span class="ok">all fed</span>`}</dd>` : ""}
+      <dt>Open ends</dt><dd>${conn.open.length || "none"}</dd>
+      ${conn.gaps.length ? `<dt>Gaps</dt><dd class="bad">${conn.gaps.map((g) => g.d.toFixed(1) + " mm").join(", ")}</dd>` : ""}
+    </dl>
+    <div class="board">
+      <span>Board</span>
+      <input id="boardW" type="number" inputmode="numeric" value="${L.board.w}" aria-label="Board length in mm"> ×
+      <input id="boardH" type="number" inputmode="numeric" value="${L.board.h}" aria-label="Board width in mm"> mm
+      ${b ? (fits ? `<span class="ok">fits</span>` : fitsTurned ? `<span class="ok">fits turned round</span>` : `<span class="bad">doesn't fit</span>`) : ""}
+    </div>
+    <table class="parts">
+      <thead><tr><th>Item</th><th>Kato no.</th><th class="n">Pieces</th><th class="n">Packets</th></tr></thead>
+      <tbody>
+        ${rows.map((r) => `<tr>
+          <td>${esc(r.label)}${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}</td>
+          <td>${r.part || "–"}</td>
+          <td class="n">${r.count}</td>
+          <td class="n">${r.packs}${r.pack > 1 ? `<div class="note">of ${r.pack}</div>` : ""}</td>
+        </tr>`).join("") || `<tr><td colspan="4" class="small">No track yet.</td></tr>`}
+      </tbody>
+    </table>
+    <p class="small">Packets are rounded up. Kato's V1 passing siding set (20-860) contains two #6 turnouts, two R718 15° curves and straights, so it can cover a passing loop.</p>
+    <div class="actions">
+      ${hasGaps && unfed ? `<button id="feedBtn">Add a feed to every block</button>` : ""}
+      <button id="copyParts">Copy list</button>
+      <button id="fitBtn">Fit to screen</button>
+    </div>`;
+  const setBoard = () => {
+    const w = Number($("boardW").value), h = Number($("boardH").value);
+    if (w > 0 && h > 0) { L.board = { w, h }; save(); render(); renderParts(); }
+  };
+  $("boardW").onchange = setBoard;
+  $("boardH").onchange = setBoard;
+  $("fitBtn").onclick = () => { fit(); render(); };
+  if ($("feedBtn")) $("feedBtn").onclick = () => { snapshot(); hint(`Added ${autoFeeds(L, conn)} feeds`); changed(); };
+  $("copyParts").onclick = async () => {
+    const text = rows.map((r) => `${r.packs} × ${r.part || ""} ${r.label}${r.pack > 1 ? ` (packs of ${r.pack}, ${r.count} pieces)` : ""}`).join("\n");
+    try { await navigator.clipboard.writeText(text); hint("Parts list copied"); } catch { hint("Couldn't copy here"); }
+  };
+}
+
+// ---- palette and tools -----------------------------------------------------------
+function iconFor(type) {
+  const s = shapeOf(type, "L");
+  const pts = [];
+  for (const p of s.paths) {
+    if (p.kind === "line") pts.push([[p.x1, p.y1], [p.x2, p.y2]]);
+    else {
+      const seg = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = ((p.deg * i) / 12) * Math.PI / 180;
+        seg.push([p.r * Math.sin(t), p.s * p.r * (1 - Math.cos(t))]);
+      }
+      pts.push(seg);
+    }
+  }
+  const all = pts.flat();
+  const x0 = Math.min(...all.map((q) => q[0])), x1 = Math.max(...all.map((q) => q[0]));
+  const y0 = Math.min(...all.map((q) => q[1])), y1 = Math.max(...all.map((q) => q[1]));
+  const sc = Math.min(40 / Math.max(x1 - x0, 1), 18 / Math.max(y1 - y0, 1), 40 / 248);
+  const d = pts.map((seg) => "M" + seg.map((q) => `${(2 + (q[0] - x0) * sc).toFixed(1)},${(20 - (q[1] - y0) * sc).toFixed(1)}`).join("L")).join(" ");
+  return `<svg viewBox="0 0 44 22" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
+}
+
+function buildPalette() {
+  $("palette").innerHTML = PALETTE.map((t) => {
+    const p = PIECES[t];
+    return `<button data-piece="${t}" title="${p.label}">${iconFor(t)}<span class="lbl">${p.short}</span><span class="grp">${p.group}</span></button>`;
+  }).join("");
+  $("palette").onclick = (ev) => {
+    const b = ev.target.closest("button[data-piece]");
+    if (b) place(b.dataset.piece);
+  };
+}
+
+function place(type) {
+  const L = state.L;
+  let at = null;
+  if (state.sel?.kind === "end") at = { piece: state.sel.piece, end: state.sel.end };
+  else if (L.pieces.length) {
+    // carry on from the last piece's free end, if it has one
+    // or else from the newest piece that has a free end
+    const open = state.conn.open;
+    const lastFree = (state.last && open.find((e) => e.piece === state.last.id && e.end === state.last.out))
+      || [...open].sort((a, b) => b.piece - a.piece || b.end - a.end)[0];
+    if (lastFree) at = { piece: lastFree.piece, end: lastFree.end };
+    else { hint("Tap an orange end first, to say where the piece goes"); return; }
+  }
+  snapshot();
+  const inst = attach(L, at, type, state.side, 0);
+  const out = defaultOut(type, 0);
+  state.last = { id: inst.id, type, at, via: 0, out, side: state.side };
+  state.sel = { kind: "end", piece: inst.id, end: out };
+  if (!at) state.view = { cx: inst.x + 300, cy: inst.y, scale: Math.min(W / 1500, H / 900) };
+  changed();
+  keepInView(inst.id, out);
+}
+
+// pan so the end to carry on from stays on screen
+function keepInView(id, end) {
+  const p = findPiece(state.L, id);
+  if (!p) return;
+  const e = worldEnds(p)[end];
+  const m = 60;
+  if (sx(e.x) < m || sx(e.x) > W - m || sy(e.y) < m || sy(e.y) > H - m) {
+    state.view.cx = e.x;
+    state.view.cy = e.y;
+    render();
+  }
+}
+
+// the end to carry on from after placing a piece attached by end `via`
+function defaultOut(type, via) {
+  const n = shapeOf(type, "L").ends.length;
+  if (n === 2) return via === 0 ? 1 : 0;
+  return via === 0 ? 1 : 0; // turnouts: carry on along the straight route
+}
+
+// Redo the piece just placed with another side or end.
+function redoLast(change) {
+  const last = state.last;
+  if (!last || !findPiece(state.L, last.id)) return false;
+  const L = state.L;
+  snapshot();
+  removePiece(L, last.id);
+  const n = shapeOf(last.type, "L").ends.length;
+  const via = change.via ?? last.via;
+  const side = change.side ?? findSideOf(last);
+  const inst = attach(L, last.at, last.type, side, via);
+  // keep the new piece where the old one was in the list of ids
+  const out = defaultOut(last.type, via % n);
+  state.last = { ...last, id: inst.id, via, out, side };
+  state.sel = { kind: "end", piece: inst.id, end: out };
+  changed();
+  keepInView(inst.id, out);
+  return true;
+}
+function findSideOf(last) { return last.side || state.side; }
+
+function refreshTools() {
+  $("sideL").classList.toggle("on", state.side === "L");
+  $("sideR").classList.toggle("on", state.side === "R");
+  const sel = state.sel;
+  $("del").disabled = !(sel?.kind === "piece" || (sel?.kind === "end" && state.last && sel.piece === state.last.id));
+  $("jointTools").hidden = sel?.kind !== "joint";
+  if (sel?.kind === "joint") {
+    const st = state.L.joints[sel.key] || "";
+    for (const b of document.querySelectorAll("[data-joint]")) b.classList.toggle("on", b.dataset.joint === st);
+  }
+  $("flip").disabled = !state.last || !findPiece(state.L, state.last.id);
+  $("undo").disabled = !state.undo.length;
+}
+
+function setSide(side) {
+  state.side = side;
+  if (state.last && findPiece(state.L, state.last.id) && hasSide(state.last.type)
+      && state.sel?.kind === "end" && state.sel.piece === state.last.id) {
+    redoLast({ side });
+  } else refreshTools();
+}
+
+// ---- pointer input ---------------------------------------------------------------
+const pointers = new Map();
+let gesture = null;
+
+canvas.addEventListener("pointerdown", (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+  if (pointers.size === 1) gesture = { kind: "tap", x: e.offsetX, y: e.offsetY, cx: state.view.cx, cy: state.view.cy };
+  else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    gesture = { kind: "pinch", d: Math.hypot(a.x - b.x, a.y - b.y), scale: state.view.scale,
+      mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, wx: wx((a.x + b.x) / 2), wy: wy((a.y + b.y) / 2) };
+  }
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+  if (!gesture) return;
+  if (gesture.kind === "pinch" && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    state.view.scale = clampScale(gesture.scale * (d / gesture.d));
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    state.view.cx = gesture.wx - (mx - W / 2) / state.view.scale;
+    state.view.cy = gesture.wy + (my - H / 2) / state.view.scale;
+    render();
+  } else if (gesture.kind === "tap" || gesture.kind === "pan") {
+    const dx = e.offsetX - gesture.x, dy = e.offsetY - gesture.y;
+    if (gesture.kind === "tap" && Math.hypot(dx, dy) > 6) gesture.kind = "pan";
+    if (gesture.kind === "pan") {
+      state.view.cx = gesture.cx - dx / state.view.scale;
+      state.view.cy = gesture.cy + dy / state.view.scale;
+      render();
+    }
+  }
+});
+const endPointer = (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (gesture?.kind === "tap" && pointers.size === 0 && e.type === "pointerup") tap(e.offsetX, e.offsetY);
+  if (pointers.size === 0) gesture = null;
+  else if (gesture?.kind === "pinch") gesture = null;
+};
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const before = { x: wx(e.offsetX), y: wy(e.offsetY) };
+  state.view.scale = clampScale(state.view.scale * Math.exp(-e.deltaY * 0.0015));
+  state.view.cx = before.x - (e.offsetX - W / 2) / state.view.scale;
+  state.view.cy = before.y + (e.offsetY - H / 2) / state.view.scale;
+  render();
+}, { passive: false });
+const clampScale = (s) => Math.min(6, Math.max(0.03, s));
+
+function tap(px, py) {
+  const conn = state.conn;
+  const hit = (x, y, r) => Math.hypot(sx(x) - px, sy(y) - py) <= r;
+  const end = conn.open.find((e) => hit(e.x, e.y, 22));
+  if (end) {
+    state.sel = { kind: "end", piece: end.piece, end: end.end };
+    state.last = null;
+  } else {
+    const joint = conn.joints.find((j) => hit(j.x, j.y, 16));
+    if (joint) state.sel = { kind: "joint", key: joint.key };
+    else {
+      const piece = pickPiece(px, py);
+      state.sel = piece ? { kind: "piece", id: piece.id } : null;
+    }
+    state.last = null;
+  }
+  render();
+  refreshTools();
+}
+
+function pickPiece(px, py) {
+  let best = null, bestD = 16;
+  for (const p of state.L.pieces) {
+    for (const line of piecePolylines(p)) {
+      for (let i = 1; i < line.length; i++) {
+        const d = segDist(px, py, sx(line[i - 1].x), sy(line[i - 1].y), sx(line[i].x), sy(line[i].y));
+        if (d < bestD) { bestD = d; best = p; }
+      }
+    }
+  }
+  return best;
+}
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+// ---- buttons ---------------------------------------------------------------------
+$("sideL").onclick = () => setSide("L");
+$("sideR").onclick = () => setSide("R");
+$("flip").onclick = () => {
+  const last = state.last;
+  if (!last) return;
+  const n = shapeOf(last.type, "L").ends.length;
+  redoLast({ via: (last.via + 1) % n });
+};
+$("del").onclick = () => {
+  const id = state.sel?.kind === "piece" ? state.sel.id : state.last?.id;
+  if (!id) return;
+  snapshot();
+  const p = findPiece(state.L, id);
+  removePiece(state.L, id);
+  state.sel = null;
+  state.last = null;
+  // select the end the piece was attached to, so the next piece goes there
+  if (p) {
+    const c = connections(state.L);
+    const near = c.open.find((e) => worldEnds(p).some((q) => Math.hypot(q.x - e.x, q.y - e.y) < 1.5));
+    if (near) state.sel = { kind: "end", piece: near.piece, end: near.end };
+  }
+  changed();
+};
+for (const b of document.querySelectorAll("[data-joint]")) {
+  b.onclick = () => {
+    if (state.sel?.kind !== "joint") return;
+    snapshot();
+    if (b.dataset.joint) state.L.joints[state.sel.key] = b.dataset.joint;
+    else delete state.L.joints[state.sel.key];
+    changed();
+  };
+}
+$("undo").onclick = () => {
+  const t = state.undo.pop();
+  if (!t) return;
+  state.L = deserialize(t);
+  state.sel = null;
+  state.last = null;
+  changed();
+};
+$("partsBtn").onclick = () => { $("parts").hidden = false; renderParts(); };
+$("partsClose").onclick = () => { $("parts").hidden = true; };
+$("menuBtn").onclick = (e) => { e.stopPropagation(); $("menu").hidden = !$("menu").hidden; };
+document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) $("menu").hidden = true; });
+$("menu").onclick = (e) => {
+  const act = e.target.closest("button")?.dataset.act;
+  if (!act) return;
+  $("menu").hidden = true;
+  if (act === "new") {
+    snapshot(); state.L = newLayout(); state.sel = null; state.last = null; fit(); changed();
+  } else if (act.startsWith("preset:")) {
+    snapshot();
+    const name = act.slice(7);
+    state.L = name === "fourStations3" ? PRESETS.fourStations.build(3) : PRESETS[name].build();
+    state.sel = null; state.last = null; fit(); changed();
+  } else if (act === "export") {
+    const blob = new Blob([serialize(state.L)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "unitrack-layout.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } else if (act === "import") {
+    $("fileIn").click();
+  }
+};
+$("fileIn").onchange = async () => {
+  const f = $("fileIn").files[0];
+  if (!f) return;
+  try {
+    const L = deserialize(await f.text());
+    snapshot(); state.L = L; state.sel = null; state.last = null; fit(); changed();
+  } catch (err) {
+    hint("That file isn't a layout: " + err.message);
+  }
+  $("fileIn").value = "";
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); $("undo").click(); }
+  else if (e.key === "Delete" || e.key === "Backspace") $("del").click();
+  else if (e.key === "f") $("flip").click();
+  else if (e.key === "Escape") { state.sel = null; state.last = null; render(); refreshTools(); }
+});
+
+let hintTimer = 0;
+function hint(text) {
+  const h = $("hint");
+  h.textContent = text;
+  h.classList.add("show");
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => h.classList.remove("show"), 2600);
+}
+
+window.addEventListener("resize", resize);
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", render);
+buildPalette();
+state.conn = connections(state.L);
+resize();
+fit();
+render();
+refreshTools();
+// for the browser test
+window.__planner = { state, place, setSide, connections, partsList };

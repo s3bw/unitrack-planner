@@ -1,0 +1,302 @@
+// The layout: placed pieces, how their ends join, the parts list, and preset layouts.
+import { PIECES, EXTRAS, shapeOf, partOf, hasSide } from "./catalog.js";
+
+export const JOIN_TOL = 1.5; // mm: Unitrack joiners take up this much play
+export const ANGLE_TOL = 1.0; // degrees
+export const GAP_NEAR = 60; // mm: report open ends this close to each other as a gap
+
+const rad = (d) => (d * Math.PI) / 180;
+export const norm = (a) => {
+  a = a % 360;
+  if (a > 180) a -= 360;
+  if (a <= -180) a += 360;
+  return a;
+};
+
+export function newLayout() {
+  return { version: 1, nextId: 1, pieces: [], joints: {}, board: { w: 3200, h: 900 } };
+}
+
+function toWorld(inst, x, y) {
+  const c = Math.cos(rad(inst.rot)), s = Math.sin(rad(inst.rot));
+  return { x: inst.x + c * x - s * y, y: inst.y + s * x + c * y };
+}
+
+export function worldEnds(inst) {
+  return shapeOf(inst.type, inst.side).ends.map((e, i) => {
+    const p = toWorld(inst, e.x, e.y);
+    return { piece: inst.id, end: i, x: p.x, y: p.y, a: norm(e.a + inst.rot) };
+  });
+}
+
+// Points along a piece's centrelines, for drawing, hit tests and size.
+export function piecePolylines(inst, step = 8) {
+  const out = [];
+  for (const p of shapeOf(inst.type, inst.side).paths) {
+    const pts = [];
+    if (p.kind === "line") {
+      pts.push(toWorld(inst, p.x1, p.y1), toWorld(inst, p.x2, p.y2));
+    } else {
+      const n = Math.max(2, Math.ceil((p.r * rad(p.deg)) / step));
+      for (let i = 0; i <= n; i++) {
+        const t = rad((p.deg * i) / n);
+        pts.push(toWorld(inst, p.r * Math.sin(t), p.s * p.r * (1 - Math.cos(t))));
+      }
+    }
+    out.push(pts);
+  }
+  return out;
+}
+
+export function findPiece(L, id) {
+  return L.pieces.find((p) => p.id === id);
+}
+
+// Place a piece so that its end `via` meets the open end `at` (or the origin if none).
+export function attach(L, at, type, side = "L", via = 0) {
+  if (!PIECES[type]) throw new Error("Unknown piece " + type);
+  side = hasSide(type) ? side : "L";
+  const ends = shapeOf(type, side).ends;
+  via = ((via % ends.length) + ends.length) % ends.length;
+  const le = ends[via];
+  let px = 0, py = 0, h = 0;
+  if (at) {
+    const host = findPiece(L, at.piece);
+    const we = worldEnds(host)[at.end];
+    px = we.x; py = we.y; h = we.a;
+  } else {
+    h = 0; // first piece: end `via` at the origin, pointing west
+  }
+  // turn the piece so end `via` faces back along the open end (with no open end, h is 0,
+  // so end `via` ends up facing west)
+  const rot = norm(h + 180 - le.a);
+  const inst = { id: L.nextId++, type, side, x: 0, y: 0, rot };
+  const off = toWorld({ x: 0, y: 0, rot }, le.x, le.y);
+  inst.x = px - off.x;
+  inst.y = py - off.y;
+  L.pieces.push(inst);
+  return inst;
+}
+
+export function removePiece(L, id) {
+  L.pieces = L.pieces.filter((p) => p.id !== id);
+  for (const k of Object.keys(L.joints)) {
+    if (k.split("|").some((s) => Number(s.split(":")[0]) === id)) delete L.joints[k];
+  }
+}
+
+const endKey = (e) => e.piece + ":" + e.end;
+export const jointKey = (a, b) => [endKey(a), endKey(b)].sort().join("|");
+
+// Which ends meet, which are open, and near misses between open ends.
+export function connections(L) {
+  const ends = L.pieces.flatMap(worldEnds);
+  const cands = [];
+  for (let i = 0; i < ends.length; i++) {
+    for (let j = i + 1; j < ends.length; j++) {
+      const a = ends[i], b = ends[j];
+      if (a.piece === b.piece) continue;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d > GAP_NEAR) continue;
+      const turn = Math.abs(norm(a.a - b.a - 180));
+      cands.push({ a, b, d, turn });
+    }
+  }
+  cands.sort((p, q) => p.d - q.d);
+  const used = new Set();
+  const joints = [];
+  for (const c of cands) {
+    if (c.d > JOIN_TOL || c.turn > ANGLE_TOL) continue;
+    if (used.has(endKey(c.a)) || used.has(endKey(c.b))) continue;
+    used.add(endKey(c.a)); used.add(endKey(c.b));
+    joints.push({ ...c, key: jointKey(c.a, c.b), x: (c.a.x + c.b.x) / 2, y: (c.a.y + c.b.y) / 2 });
+  }
+  const open = ends.filter((e) => !used.has(endKey(e)));
+  const gaps = [];
+  for (const c of cands) {
+    if (used.has(endKey(c.a)) || used.has(endKey(c.b))) continue;
+    if (c.turn > 20) continue;
+    gaps.push({ a: c.a, b: c.b, d: c.d, turn: c.turn });
+  }
+  return { ends, joints, open, gaps };
+}
+
+// Electrical blocks: pieces joined by anything but an insulated joint.
+export function blocks(L, conn = connections(L)) {
+  const parent = new Map(L.pieces.map((p) => [p.id, p.id]));
+  const find = (x) => (parent.get(x) === x ? x : (parent.set(x, find(parent.get(x))), parent.get(x)));
+  for (const j of conn.joints) {
+    if (L.joints[j.key] === "ins") continue;
+    parent.set(find(j.a.piece), find(j.b.piece));
+  }
+  const groups = new Map();
+  for (const p of L.pieces) {
+    const r = find(p.id);
+    if (!groups.has(r)) groups.set(r, { pieces: [], fed: false });
+    const g = groups.get(r);
+    g.pieces.push(p.id);
+    if (PIECES[p.type].feeder) g.fed = true;
+  }
+  for (const j of conn.joints) {
+    if (L.joints[j.key] === "feed") groups.get(find(j.a.piece)).fed = true;
+  }
+  return [...groups.values()];
+}
+
+// Give every block without a power feed one, on a joint inside the block,
+// preferring joints away from turnouts. Returns how many feeds were added.
+export function autoFeeds(L, conn = connections(L)) {
+  let added = 0;
+  const isTurnout = (id) => PIECES[findPiece(L, id).type].group === "Turnout";
+  for (const g of blocks(L, conn)) {
+    if (g.fed) continue;
+    const inBlock = new Set(g.pieces);
+    const cands = conn.joints.filter((j) => !L.joints[j.key] && inBlock.has(j.a.piece) && inBlock.has(j.b.piece));
+    cands.sort((p, q) => (isTurnout(p.a.piece) + isTurnout(p.b.piece)) - (isTurnout(q.a.piece) + isTurnout(q.b.piece)));
+    if (cands.length) { L.joints[cands[0].key] = "feed"; added++; }
+  }
+  return added;
+}
+
+export function bounds(L) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of L.pieces) {
+    for (const line of piecePolylines(p, 20)) {
+      for (const q of line) {
+        x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y);
+        x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
+      }
+    }
+  }
+  if (x0 === Infinity) return null;
+  const pad = 12.5; // half the width of the Unitrack roadbed
+  return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+}
+
+export function trackLength(L) {
+  return L.pieces.reduce((s, p) => s + shapeOf(p.type, p.side).length, 0);
+}
+
+// The parts list: pieces by Kato item, packets to buy, and the joiners.
+export function partsList(L, conn = connections(L)) {
+  const rows = new Map();
+  for (const p of L.pieces) {
+    const def = PIECES[p.type];
+    const part = partOf(p.type, p.side);
+    const key = p.type + (def.parts ? p.side : "");
+    if (!rows.has(key)) {
+      const sideName = def.parts ? (p.side === "L" ? " (left)" : " (right)") : "";
+      rows.set(key, { key, label: def.label + sideName, part, pack: def.pack, count: 0, note: def.note || "" });
+    }
+    rows.get(key).count++;
+  }
+  const out = [...rows.values()].sort((a, b) => order(a.key) - order(b.key));
+  for (const r of out) r.packs = Math.ceil(r.count / r.pack);
+
+  const ins = conn.joints.filter((j) => L.joints[j.key] === "ins").length;
+  const feeds = conn.joints.filter((j) => L.joints[j.key] === "feed").length;
+  const turnouts = L.pieces.filter((p) => PIECES[p.type].group === "Turnout").length;
+  if (ins) out.push({ key: "ins", label: EXTRAS.insulated.label, part: EXTRAS.insulated.part, pack: 20,
+    count: ins * 2, packs: Math.ceil((ins * 2) / 20), note: ins + " insulated joints, 2 joiners each" });
+  if (feeds) out.push({ key: "feed", label: EXTRAS.feeder.label, part: EXTRAS.feeder.part, pack: 1,
+    count: feeds, packs: feeds, note: "One packet (a pair of joiners) per feed" });
+  if (turnouts) out.push({ key: "sw", label: EXTRAS.switch.label, part: EXTRAS.switch.part, pack: 1,
+    count: turnouts, packs: turnouts, note: "Only if you use Kato's switches rather than your own control" });
+  return out;
+}
+const ORDER = Object.keys(PIECES);
+function order(key) {
+  const i = ORDER.findIndex((k) => key.startsWith(k));
+  return i < 0 ? 999 : i;
+}
+
+// ---- building layouts from a list of steps -----------------------------------
+
+// Lay pieces one after another. A step is a type name, or { type, side, via, out }.
+// Returns the last piece and the end to carry on from.
+export function chain(L, from, steps) {
+  let at = from;
+  let last = null;
+  for (const raw of steps) {
+    const s = typeof raw === "string" ? { type: raw } : raw;
+    last = attach(L, at, s.type, s.side || "L", s.via || 0);
+    at = { piece: last.id, end: s.out ?? (s.via === 1 ? 0 : 1) };
+  }
+  return { last, at };
+}
+
+const rep = (t, n) => Array.from({ length: n }, () => t);
+
+// A passing loop in the style of Kato's V1 set: #6 turnouts at each end, the loop
+// on the side given, joined back parallel with R718 15° curves (about 49 mm apart).
+// mainFill is the extra straight on the main line that keeps the two routes the same length.
+export function passingLoop(L, from, opts = {}) {
+  const loopSide = opts.side || "L";
+  const other = loopSide === "L" ? "R" : "L";
+  const straights = opts.straights ?? 2;
+  const A = attach(L, from, "T6", loopSide, 0);
+  // the loop
+  const loop = chain(L, { piece: A.id, end: 2 }, [
+    { type: "R718_15", side: other },
+    ...rep("S248", straights),
+    { type: "R718_15", side: other },
+  ]);
+  const B = attach(L, loop.at, "T6", other, 2);
+  // the main line: 372 mm longer than the loop's straights makes up for the two R718 curves
+  const main = chain(L, { piece: A.id, end: 1 }, [...rep("S248", straights + 1), "S124"]);
+  return { A, B, out: { piece: B.id, end: 0 }, mainEnd: main.at };
+}
+
+export const PRESETS = {
+  oval315: {
+    label: "Oval, R315 curves",
+    build() {
+      const L = newLayout();
+      const first = attach(L, null, "S248");
+      let at = { piece: first.id, end: 1 };
+      at = chain(L, at, ["S248", "S248", ...rep({ type: "R315_45", side: "L" }, 4), ...rep("S248", 3),
+        ...rep({ type: "R315_45", side: "L" }, 4)]).at;
+      return L;
+    },
+  },
+  fourStations: {
+    label: "Oval with 4 passing loops",
+    build(straights = 2) {
+      const L = newLayout();
+      const s1 = passingLoop(L, null, { side: "L", straights });
+      const s2 = passingLoop(L, s1.out, { side: "L", straights });
+      let at = chain(L, s2.out, rep({ type: "R315_45", side: "L" }, 4)).at;
+      const s3 = passingLoop(L, at, { side: "L", straights });
+      const s4 = passingLoop(L, s3.out, { side: "L", straights });
+      chain(L, s4.out, rep({ type: "R315_45", side: "L" }, 4));
+      // make both tracks of each station a block of their own, ready for signalling:
+      // gap the rails where they leave the turnouts on the station side
+      const conn = connections(L);
+      for (const s of [s1, s2, s3, s4]) {
+        for (const j of conn.joints) {
+          for (const e of [j.a, j.b]) {
+            if ((e.piece === s.A.id || e.piece === s.B.id) && e.end !== 0) L.joints[j.key] = "ins";
+          }
+        }
+      }
+      autoFeeds(L);
+      return L;
+    },
+  },
+};
+
+export function serialize(L) {
+  return JSON.stringify(L);
+}
+
+export function deserialize(text) {
+  const L = JSON.parse(text);
+  if (!L || !Array.isArray(L.pieces)) throw new Error("Not a layout file");
+  for (const p of L.pieces) {
+    if (!PIECES[p.type]) throw new Error("Unknown piece in file: " + p.type);
+  }
+  L.joints = L.joints || {};
+  L.board = L.board || { w: 3200, h: 900 };
+  L.nextId = Math.max(L.nextId || 1, ...L.pieces.map((p) => p.id + 1), 1);
+  return L;
+}

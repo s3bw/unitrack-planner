@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Unitrack Planner</title>
+  <meta name="description" content="Plan a Kato N gauge Unitrack layout piece by piece and get the parts list.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6feb'/%3E%3Cpath d='M6 22h20M6 14q10 0 20-6' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Unitrack Planner</h1>
+    <div class="bar-actions">
+      <button id="undo" title="Undo">Undo</button>
+      <button id="menuBtn" aria-haspopup="true">Layouts</button>
+      <button id="partsBtn" class="primary">Parts</button>
+    </div>
+    <div id="menu" class="menu" hidden>
+      <button data-act="new">New empty layout</button>
+      <button data-act="preset:oval315">Example: oval, R315 curves</button>
+      <button data-act="preset:fourStations">Example: oval with 4 passing loops</button>
+      <button data-act="preset:fourStations3">Example: 4 longer passing loops</button>
+      <hr>
+      <button data-act="export">Download layout file</button>
+      <button data-act="import">Open layout file…</button>
+      <input id="fileIn" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="view"></canvas>
+    <div id="status" class="status"></div>
+    <div id="hint" class="hint"></div>
+  </main>
+
+  <aside id="parts" class="panel" hidden>
+    <div class="panel-head">
+      <h2>Parts list</h2>
+      <button id="partsClose" aria-label="Close">✕</button>
+    </div>
+    <div id="partsBody"></div>
+  </aside>
+
+  <footer class="tray">
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Curve direction">
+        <button id="sideL" class="on">Left</button>
+        <button id="sideR">Right</button>
+      </div>
+      <button id="flip" title="Attach the piece by its other end">Flip</button>
+      <span id="jointTools" hidden>
+        <span class="seg" role="group" aria-label="Joint">
+          <button data-joint="">Plain</button>
+          <button data-joint="ins">Gap</button>
+          <button data-joint="feed">Feed</button>
+        </span>
+      </span>
+      <button id="del" class="danger" disabled>Delete</button>
+    </div>
+    <div id="palette" class="palette"></div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
