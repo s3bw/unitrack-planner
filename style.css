@@ -237,3 +237,20 @@ table.parts .note { color: var(--muted); font-size: 12px; }
 .sw { font-size: 12px; font-weight: 700; }
 .menu-label { font-size: 12px; color: var(--muted); padding: 6px 12px 2px; }
 .joint[hidden] { display: none; }
+.menu-note { font-size: 12px; color: var(--muted); padding: 2px 12px 6px; max-width: 300px; line-height: 1.35; }
+
+/* how easy a piece is to buy */
+:root { --less: #9a6700; --set: #8250df; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --less: #e3b341; --set: #b392f0; } }
+:root[data-theme=dark] { --less: #e3b341; --set: #b392f0; }
+.c-less { color: var(--less); }
+.c-set { color: var(--set); }
+.tier { font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.tier.t-less { color: var(--less); }
+.tier.t-set { color: var(--set); }
+.palette button { position: relative; }
+.palette .dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; }
+.palette .dot.t-less { background: var(--less); }
+.palette .dot.t-set { background: var(--set); }
+table.parts tfoot td { font-weight: 600; border-top: 2px solid var(--line); padding-top: 6px; }
+.warnbox { border-left: 3px solid var(--less); padding-left: 8px; }

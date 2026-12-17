@@ -48,28 +48,52 @@ function turnout(len, r, deg, side) {
   };
 }
 
+// A buffer stop: a straight with a stop block at the far end, so only one end joins.
+function bumper(len) {
+  const s = straight(len);
+  return { ...s, ends: [s.ends[0]] };
+}
+
 // part: Kato item number (null where it isn't sold on its own under one number)
 // pack: how many pieces come in one packet
+// price: UK price for one packet in pounds, including VAT (null where we haven't found one)
+// tier: how easy the piece is to buy in the UK
+//   "common"  stocked by most UK Kato dealers
+//   "less"    sold on its own, but fewer shops keep it in stock
+//   "set"     only comes inside a set or with another piece
+export const TIERS = {
+  common: { label: "Common", note: "Stocked by most UK Kato dealers" },
+  less: { label: "Less common", note: "Sold on its own, but fewer shops keep it" },
+  set: { label: "Set only", note: "Only comes inside a set or with another piece" },
+};
+
 export const PIECES = {
-  S248: { label: "248 mm straight", short: "S248", part: "20-000", pack: 4, group: "Straight", ...straight(248) },
-  S186: { label: "186 mm straight", short: "S186", part: "20-010", pack: 4, group: "Straight", ...straight(186) },
-  S124: { label: "124 mm straight", short: "S124", part: "20-020", pack: 4, group: "Straight", ...straight(124) },
-  S64: { label: "64 mm straight", short: "S64", part: "20-030", pack: 2, group: "Straight", ...straight(64) },
-  S62: { label: "62 mm straight", short: "S62", part: "20-040", pack: 4, group: "Straight", ...straight(62) },
-  F62: { label: "62 mm feeder track", short: "Feed", part: "20-041", pack: 1, group: "Straight", feeder: true, ...straight(62) },
-  X124: { label: "124 mm road crossing / rerailer", short: "X124", part: "20-021", pack: 1, group: "Straight", ...straight(124),
+  S248: { label: "248 mm straight", short: "S248", part: "20-000", pack: 4, price: 9.8, tier: "common", group: "Straight", ...straight(248) },
+  S186: { label: "186 mm straight", short: "S186", part: "20-010", pack: 4, price: 8.0, tier: "common", group: "Straight", ...straight(186) },
+  S124: { label: "124 mm straight", short: "S124", part: "20-020", pack: 4, price: 8.8, tier: "common", group: "Straight", ...straight(124) },
+  S64: { label: "64 mm straight", short: "S64", part: "20-030", pack: 2, price: 4.5, tier: "common", group: "Straight", ...straight(64) },
+  S62: { label: "62 mm straight", short: "S62", part: "20-040", pack: 4, price: 8.75, tier: "common", group: "Straight", ...straight(62) },
+  S60: { label: "60 mm cut-side straight", short: "S60", part: null, pack: 1, price: null, tier: "set", group: "Straight", ...straight(60),
+    note: "Comes in the box with each #4 turnout" },
+  F62: { label: "62 mm feeder track", short: "Feed", part: "20-041", pack: 1, price: null, tier: "less", group: "Straight", feeder: true, ...straight(62) },
+  X124: { label: "124 mm road crossing / rerailer", short: "X124", part: "20-021", pack: 1, price: null, tier: "less", group: "Straight", ...straight(124),
     note: "In the M1 and M2 sets; check the pack size if buying separately" },
+  E62: { label: "62 mm buffer stop", short: "Stop", part: null, pack: 1, price: null, tier: "set", group: "Straight", bumper: true, ...bumper(62),
+    note: "Comes in the V3 yard set" },
 
-  R183_45: { label: "R183 45° curve", short: "R183", part: "20-172", pack: 4, group: "Curve", r: 183, deg: 45 },
-  R282_45: { label: "R282 45° curve", short: "R282", part: "20-110", pack: 4, group: "Curve", r: 282, deg: 45 },
-  R315_45: { label: "R315 45° curve", short: "R315", part: "20-120", pack: 4, group: "Curve", r: 315, deg: 45 },
-  R315_15: { label: "R315 15° curve", short: "R315·15", part: "20-121", pack: 4, group: "Curve", r: 315, deg: 15 },
-  R481_15: { label: "R481 15° curve", short: "R481·15", part: "20-160", pack: 4, group: "Curve", r: 481, deg: 15 },
-  R718_15: { label: "R718 15° curve", short: "R718·15", part: null, pack: 1, group: "Curve", r: 718, deg: 15,
-    note: "Comes with the V1 passing siding set" },
+  R183_45: { label: "R183 45° curve", short: "R183", part: "20-172", pack: 4, price: null, tier: "less", group: "Curve", r: 183, deg: 45 },
+  R282_45: { label: "R282 45° curve", short: "R282", part: "20-110", pack: 4, price: null, tier: "common", group: "Curve", r: 282, deg: 45 },
+  R315_45: { label: "R315 45° curve", short: "R315", part: "20-120", pack: 4, price: 11.75, tier: "common", group: "Curve", r: 315, deg: 45 },
+  R315_15: { label: "R315 15° curve", short: "R315·15", part: "20-121", pack: 4, price: 7.2, tier: "common", group: "Curve", r: 315, deg: 15 },
+  R348_45: { label: "R348 45° curve", short: "R348", part: "20-132", pack: 4, price: 11.25, tier: "common", group: "Curve", r: 348, deg: 45 },
+  R481_15: { label: "R481 15° curve", short: "R481·15", part: "20-160", pack: 4, price: 7.6, tier: "common", group: "Curve", r: 481, deg: 15 },
+  R718_15: { label: "R718 15° curve", short: "R718·15", part: null, pack: 1, price: null, tier: "set", group: "Curve", r: 718, deg: 15,
+    note: "Comes with the V1 passing siding and V3 yard sets" },
 
-  T6: { label: "#6 electric turnout", short: "#6", parts: { L: "20-202", R: "20-203" }, pack: 1, group: "Turnout",
+  T6: { label: "#6 electric turnout", short: "#6", parts: { L: "20-202", R: "20-203" }, pack: 1, price: 18.6, tier: "common", group: "Turnout",
     len: 186, r: 718, deg: 15 },
+  T4: { label: "#4 electric turnout", short: "#4", parts: { L: "20-220", R: "20-221" }, pack: 1, price: 30.6, tier: "common", group: "Turnout",
+    len: 126, r: 481, deg: 15, note: "Box also has an R481 15° curve, left and right 60 mm cut straights and two 64 mm straights" },
 };
 
 // Geometry for a piece type, with its side (L/R) for curves and turnouts.
@@ -93,7 +117,17 @@ export function hasSide(type) {
 
 // Accessories that go on the parts list
 export const EXTRAS = {
-  insulated: { label: "Insulated UniJoiners", part: "24-816", pack: 20 },
-  feeder: { label: "Terminal UniJoiner (power feed)", part: "24-818", pack: 2 },
-  switch: { label: "Turnout control switch", part: "24-840", pack: 1 },
+  insulated: { label: "Insulated UniJoiners", part: "24-816", pack: 20, price: 4.65, tier: "common" },
+  feeder: { label: "Terminal UniJoiner (power feed)", part: "24-818", pack: 2, price: 3.6, tier: "common" },
+  switch: { label: "Turnout control switch", part: "24-840", pack: 1, price: 5.6, tier: "common" },
 };
+
+// What one piece costs for planning: its share of a packet, or a stand-in by tier where
+// we have no price. Hard-to-find pieces cost more, so the auto-join avoids them.
+const STAND_IN = { common: 3, less: 4, set: 8 };
+const TIER_WEIGHT = { common: 1, less: 1.6, set: 4 };
+export function planCost(type) {
+  const p = PIECES[type];
+  const each = p.price != null ? p.price / p.pack : STAND_IN[p.tier];
+  return each * TIER_WEIGHT[p.tier];
+}

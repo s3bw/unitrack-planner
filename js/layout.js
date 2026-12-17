@@ -186,7 +186,8 @@ export function partsList(L, conn = connections(L)) {
     const key = p.type + (def.parts ? p.side : "");
     if (!rows.has(key)) {
       const sideName = def.parts ? (p.side === "L" ? " (left)" : " (right)") : "";
-      rows.set(key, { key, label: def.label + sideName, part, pack: def.pack, count: 0, note: def.note || "" });
+      rows.set(key, { key, label: def.label + sideName, part, pack: def.pack, count: 0, note: def.note || "",
+        price: def.price ?? null, tier: def.tier });
     }
     rows.get(key).count++;
   }
@@ -196,13 +197,25 @@ export function partsList(L, conn = connections(L)) {
   const ins = conn.joints.filter((j) => L.joints[j.key] === "ins").length;
   const feeds = conn.joints.filter((j) => L.joints[j.key] === "feed").length;
   const turnouts = L.pieces.filter((p) => PIECES[p.type].group === "Turnout").length;
-  if (ins) out.push({ key: "ins", label: EXTRAS.insulated.label, part: EXTRAS.insulated.part, pack: 20,
+  const X = EXTRAS;
+  if (ins) out.push({ key: "ins", label: X.insulated.label, part: X.insulated.part, pack: 20, price: X.insulated.price, tier: "common",
     count: ins * 2, packs: Math.ceil((ins * 2) / 20), note: ins + " insulated joints, 2 joiners each" });
-  if (feeds) out.push({ key: "feed", label: EXTRAS.feeder.label, part: EXTRAS.feeder.part, pack: 1,
+  if (feeds) out.push({ key: "feed", label: X.feeder.label, part: X.feeder.part, pack: 1, price: X.feeder.price, tier: "common",
     count: feeds, packs: feeds, note: "One packet (a pair of joiners) per feed" });
-  if (turnouts) out.push({ key: "sw", label: EXTRAS.switch.label, part: EXTRAS.switch.part, pack: 1,
+  if (turnouts) out.push({ key: "sw", label: X.switch.label, part: X.switch.part, pack: 1, price: X.switch.price, tier: "common",
     count: turnouts, packs: turnouts, note: "Only if you use Kato's switches rather than your own control" });
+  for (const r of out) r.cost = r.price != null ? r.packs * r.price : null;
   return out;
+}
+
+// The estimated cost of a parts list, and what it leaves out.
+export function costOf(rows) {
+  const priced = rows.filter((r) => r.cost != null);
+  return {
+    total: priced.reduce((s, r) => s + r.cost, 0),
+    unpriced: rows.filter((r) => r.cost == null),
+    hard: rows.filter((r) => r.tier && r.tier !== "common"),
+  };
 }
 const ORDER = Object.keys(PIECES);
 function order(key) {
@@ -249,17 +262,29 @@ export function passingLoop(L, from, opts = {}) {
 
 const curves4 = rep({ type: "R315_45", side: "L" }, 4);
 
+// The M1 oval's two sides: 682 mm of straight each, between R315 semicircles.
+const M1_SIDE_A = ["S248", "S248", "X124", "S62"];
+const M1_SIDE_B = ["S248", "S248", "S124", "F62"];
+
+// Build a layout, then move everything built after `fromId` by (dx, dy).
+function shift(L, fromId, dx, dy) {
+  for (const p of L.pieces) if (p.id >= fromId) { p.x += dx; p.y += dy; }
+}
+
+// An oval with 682 mm sides and the given 45° curves, starting at the origin.
+function oval682(L, curve) {
+  const c4 = rep({ type: curve, side: "L" }, 4);
+  const first = attach(L, null, M1_SIDE_A[0]);
+  chain(L, { piece: first.id, end: 1 }, [...M1_SIDE_A.slice(1), ...c4, ...M1_SIDE_B, ...c4]);
+}
+
 export const PRESETS = {
   m1: {
     label: "Kato M1 basic oval (20-852, also in the starter sets)",
     // 4 × S248, S124, rerailer, S62, feeder, 8 × R315: about 1.34 × 0.66 m
     build() {
       const L = newLayout();
-      const first = attach(L, null, "S248");
-      chain(L, { piece: first.id, end: 1 }, [
-        "S248", "X124", "S62", ...curves4,
-        "S248", "S248", "S124", "F62", ...curves4,
-      ]);
+      oval682(L, "R315_45");
       L.board = { w: 1400, h: 700 };
       return L;
     },
@@ -267,13 +292,76 @@ export const PRESETS = {
   m2: {
     label: "Kato M2 oval with passing siding (20-853)",
     // 10 × S248, S124, rerailer, S62, feeder, 8 × R315 and a passing siding on #6 turnouts:
-    // about 2.0 m long, as Kato gives for the set
+    // about 2.0 m long, as Kato gives for the set. It's the M1 oval with a V1 set added.
     build() {
       const L = newLayout();
       const loop = passingLoop(L, null, { side: "R", straights: 2 });
       let at = chain(L, loop.out, ["S62", "F62", ...curves4]).at;
       at = chain(L, at, ["S248", "S248", "X124", "S248", "S248", "S248", ...curves4]).at;
       L.board = { w: 2100, h: 800 };
+      return L;
+    },
+  },
+  v3: {
+    label: "M1 oval with the V3 yard (20-862)",
+    // a #6 turnout off the main line leads to a three-road yard of stub sidings, 49.5 mm apart,
+    // each ending in a buffer stop
+    build() {
+      const L = newLayout();
+      const A = attach(L, null, "T6", "R", 0);
+      chain(L, { piece: A.id, end: 1 }, ["S248", "S248", ...curves4, ...M1_SIDE_B, ...curves4]);
+      // the yard: the lead swings back parallel, then two more #6 turnouts fan out the roads
+      let at = chain(L, { piece: A.id, end: 2 }, [{ type: "R718_15", side: "L" }]).at;
+      const B = attach(L, at, "T6", "R", 0);
+      chain(L, { piece: B.id, end: 1 }, ["S248", "S248", "S64", "E62"]);
+      at = chain(L, { piece: B.id, end: 2 }, [{ type: "R718_15", side: "L" }]).at;
+      const C = attach(L, at, "T6", "R", 0);
+      chain(L, { piece: C.id, end: 1 }, ["S248", "S186", "E62"]);
+      chain(L, { piece: C.id, end: 2 }, [{ type: "R718_15", side: "L" }, "S248", "S186", "E62"]);
+      L.board = { w: 1900, h: 900 };
+      return L;
+    },
+  },
+  v4: {
+    label: "M1 oval with the V4 siding on #4 turnouts (20-863)",
+    // #4 turnouts with R481 15° curves bring the siding back parallel 33 mm from the main line
+    build() {
+      const L = newLayout();
+      const A = attach(L, null, "T4", "R", 0);
+      const loop = chain(L, { piece: A.id, end: 2 }, [
+        { type: "R481_15", side: "L" }, "S248", "S248", { type: "R481_15", side: "L" },
+      ]);
+      const B = attach(L, loop.at, "T4", "L", 2);
+      // main line: matches the siding's 994 mm between the turnouts' points
+      chain(L, { piece: A.id, end: 1 }, ["S60", "S248", "S248", "S124", "S62"]);
+      chain(L, { piece: B.id, end: 0 }, [...curves4, "S248", "S248", "X124", "S64", "F62", "S248", ...curves4]);
+      L.board = { w: 1700, h: 750 };
+      return L;
+    },
+  },
+  v5: {
+    label: "M1 oval with the V5 inner oval (20-864)",
+    // V5 has the same straights as M1 with R282 curves, so it sits 33 mm inside
+    build() {
+      const L = newLayout();
+      oval682(L, "R315_45");
+      const from = L.nextId;
+      oval682(L, "R282_45");
+      shift(L, from, 0, 33);
+      L.board = { w: 1400, h: 700 };
+      return L;
+    },
+  },
+  v6: {
+    label: "M1 oval with the V6 outer oval (20-865)",
+    // V6 has the same straights as M1 with R348 curves, so it sits 33 mm outside
+    build() {
+      const L = newLayout();
+      oval682(L, "R315_45");
+      const from = L.nextId;
+      oval682(L, "R348_45");
+      shift(L, from, 0, -33);
+      L.board = { w: 1450, h: 750 };
       return L;
     },
   },

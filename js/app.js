@@ -1,7 +1,8 @@
-import { PIECES, shapeOf, hasSide } from "./catalog.js";
+import { PIECES, TIERS, shapeOf, hasSide } from "./catalog.js";
+import { autoJoin, describeSteps } from "./autojoin.js";
 import {
   newLayout, attach, removePiece, connections, blocks, partsList, bounds, trackLength,
-  piecePolylines, worldEnds, findPiece, PRESETS, serialize, deserialize, autoFeeds,
+  piecePolylines, worldEnds, findPiece, PRESETS, serialize, deserialize, autoFeeds, costOf,
 } from "./layout.js";
 
 const STORE = "unitrack-planner-layout";
@@ -9,8 +10,8 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("view");
 const ctx = canvas.getContext("2d");
 
-const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "X124", "R315_45", "R315_15", "R282_45", "R183_45",
-  "R481_15", "R718_15", "T6"];
+const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "X124", "R315_45", "R315_15", "R282_45", "R348_45", "R183_45",
+  "R481_15", "R718_15", "T6", "T4", "S60", "E62"];
 
 const state = {
   L: loadSaved() || PRESETS.m1.build(),
@@ -104,6 +105,12 @@ function render() {
       for (const e of worldEnds(p)) tick(e, css("--paper"), 25);
     }
     if (k > 0.5) label(p);
+    if (PIECES[p.type].bumper) {
+      const line = piecePolylines(p)[0];
+      const a = line[0], b = line[line.length - 1];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      tick({ x: b.x, y: b.y, a: (ang * 180) / Math.PI }, css("--gap"), 22, 5);
+    }
   }
   // joints
   for (const j of conn.joints) {
@@ -258,6 +265,8 @@ function renderParts() {
   const conn = state.conn;
   const b = bounds(L);
   const rows = partsList(L, conn);
+  const cost = costOf(rows);
+  const money = (v) => "£" + v.toFixed(2);
   const bl = blocks(L, conn);
   const hasGaps = conn.joints.some((j) => L.joints[j.key] === "ins");
   const unfed = bl.filter((g) => !g.fed).length;
@@ -279,17 +288,20 @@ function renderParts() {
       ${b ? (fits ? `<span class="ok">fits</span>` : fitsTurned ? `<span class="ok">fits turned round</span>` : `<span class="bad">doesn't fit</span>`) : ""}
     </div>
     <table class="parts">
-      <thead><tr><th>Item</th><th>Kato no.</th><th class="n">Pieces</th><th class="n">Packets</th></tr></thead>
+      <thead><tr><th>Item</th><th>Kato no.</th><th class="n">Pieces</th><th class="n">Packets</th><th class="n">Price</th></tr></thead>
       <tbody>
         ${rows.map((r) => `<tr>
-          <td>${esc(r.label)}${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}</td>
+          <td>${esc(r.label)}${r.tier && r.tier !== "common" ? ` <span class="tier t-${r.tier}">${TIERS[r.tier].label}</span>` : ""}${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}</td>
           <td>${r.part || "–"}</td>
           <td class="n">${r.count}</td>
           <td class="n">${r.packs}${r.pack > 1 ? `<div class="note">of ${r.pack}</div>` : ""}</td>
-        </tr>`).join("") || `<tr><td colspan="4" class="small">No track yet.</td></tr>`}
+          <td class="n">${r.cost != null ? money(r.cost) : "–"}</td>
+        </tr>`).join("") || `<tr><td colspan="5" class="small">No track yet.</td></tr>`}
       </tbody>
+      ${rows.length ? `<tfoot><tr><td colspan="4">Estimated total${cost.unpriced.length ? `<div class="note">Leaves out ${cost.unpriced.length} item${cost.unpriced.length > 1 ? "s" : ""} with no price: ${cost.unpriced.map((r) => esc(r.label)).join(", ")}</div>` : ""}</td><td class="n">${money(cost.total)}</td></tr></tfoot>` : ""}
     </table>
-    <p class="small">Packets are rounded up. Kato's V1 passing siding set (20-860) contains two #6 turnouts, two R718 15° curves and straights, so it can cover a passing loop.</p>
+    ${cost.hard.length ? `<p class="small warnbox">Harder to buy: ${cost.hard.map((r) => `${esc(r.label)} (${TIERS[r.tier].label.toLowerCase()})`).join(", ")}. ${cost.hard.some((r) => r.tier === "set") ? "Set-only pieces mean buying the set they come in, or hunting for spares second-hand. " : ""}Swapping to common pieces usually costs less.</p>` : ""}
+    <p class="small">Packets are rounded up, and prices are for whole packets, from UK shops including VAT. Kato's V1 passing siding set (20-860) contains two #6 turnouts, two R718 15° curves and straights, so it can cover a passing loop.</p>
     <div class="actions">
       ${hasGaps && unfed ? `<button id="feedBtn">Add a feed to every block</button>` : ""}
       <button id="copyParts">Copy list</button>
@@ -335,7 +347,8 @@ function iconFor(type) {
 function buildPalette() {
   $("palette").innerHTML = PALETTE.map((t) => {
     const p = PIECES[t];
-    return `<button data-piece="${t}" title="${p.label}">${iconFor(t)}<span class="lbl">${p.short}</span><span class="grp">${p.group}</span></button>`;
+    const tier = p.tier !== "common" ? `<span class="dot t-${p.tier}" title="${TIERS[p.tier].label}"></span>` : "";
+    return `<button data-piece="${t}" title="${p.label} (${TIERS[p.tier].label.toLowerCase()})">${tier}${iconFor(t)}<span class="lbl">${p.short}</span><span class="grp">${p.group}</span></button>`;
   }).join("");
   $("palette").onclick = (ev) => {
     const b = ev.target.closest("button[data-piece]");
@@ -419,6 +432,7 @@ function refreshTools() {
   }
   $("flip").disabled = !state.last || !findPiece(state.L, state.last.id);
   $("undo").disabled = !state.undo.length;
+  $("join").disabled = (state.conn?.open.length || 0) < 2;
 }
 
 function setSide(side) {
@@ -553,6 +567,21 @@ $("del").onclick = () => {
   }
   changed();
 };
+$("join").onclick = () => {
+  const end = state.sel?.kind === "end" ? { piece: state.sel.piece, end: state.sel.end } : null;
+  hint("Looking for pieces that fit…");
+  // let the hint show before the search runs
+  setTimeout(() => {
+    const before = serialize(state.L);
+    const r = autoJoin(state.L, end);
+    if (r.error) { hint(r.error); return; }
+    state.undo.push(before);
+    state.sel = null;
+    state.last = null;
+    changed();
+    hint(`Joined with ${describeSteps(r.steps)}`);
+  }, 30);
+};
 for (const b of document.querySelectorAll("[data-joint]")) {
   b.onclick = () => {
     if (state.sel?.kind !== "joint") return;
@@ -617,6 +646,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); $("undo").click(); }
   else if (e.key === "Delete" || e.key === "Backspace") $("del").click();
   else if (e.key === "f") $("flip").click();
+  else if (e.key === "j") $("join").click();
   else if (e.key === "Escape") { state.sel = null; state.last = null; render(); refreshTools(); }
 });
 
@@ -640,4 +670,4 @@ refreshTools();
 // show the help the first time someone opens the planner
 try { if (!localStorage.getItem(STORE + "-seen-help")) $("help").hidden = false; } catch { /* fine */ }
 // for the browser test
-window.__planner = { state, place, setSide, connections, partsList };
+window.__planner = { state, place, setSide, connections, partsList, PRESETS };

@@ -22,7 +22,13 @@
       <button data-act="new">New empty layout</button>
       <div class="menu-label">Kato starter sets</div>
       <button data-act="preset:m1">M1 basic oval (20-852, and the starter sets)</button>
-      <button data-act="preset:m2">M2 oval with passing siding (20-853)</button>
+      <button data-act="preset:m2">M2 oval with passing siding (20-853; M1 + V1)</button>
+      <div class="menu-label">Kato variation sets, added to M1</div>
+      <button data-act="preset:v3">V3 yard with three sidings (20-862)</button>
+      <button data-act="preset:v4">V4 siding on #4 turnouts (20-863)</button>
+      <button data-act="preset:v5">V5 inner oval (20-864)</button>
+      <button data-act="preset:v6">V6 outer oval (20-865)</button>
+      <div class="menu-note">V1 is the passing siding in M2. V2 is a viaduct, and the planner doesn't do height yet.</div>
       <div class="menu-label">Other examples</div>
       <button data-act="preset:fourStations">Oval with 4 passing loops, in blocks</button>
       <button data-act="preset:fourStations3">4 longer passing loops, for 4-car trains</button>
@@ -58,7 +64,7 @@
         <li>Tap a piece in the tray at the bottom. It joins on at the <b class="c-sel">blue dot</b>, and the blue dot moves to its far end, so you can keep tapping pieces to lay a line of track.</li>
         <li>An <b class="c-open">orange dot</b> is an open end with nothing joined to it. Tap one to build from there instead.</li>
         <li>Pieces snap together with Kato's real sizes, so a loop only closes if the pieces really fit. Ends that line up within 1.5 mm join by themselves.</li>
-        <li>If two ends nearly meet but don't, a <b class="c-gap">red dashed line</b> shows the gap in mm. Swap a straight for a shorter or longer one until it closes.</li>
+        <li>If two ends nearly meet but don't, a <b class="c-gap">red dashed line</b> shows the gap in mm. Swap a straight for a shorter or longer one until it closes, or use <b>Join</b>.</li>
       </ol>
 
       <h3>The buttons</h3>
@@ -67,6 +73,8 @@
         <dd>Which way the next curve or turnout bends. Press it straight after placing a curve or turnout to swap that piece round.</dd>
         <dt>Flip</dt>
         <dd>Joins the piece you just placed on by its other end. Use it to enter a turnout from its straight or curved end instead of its points: each press tries the next end.</dd>
+        <dt>Join</dt>
+        <dd>Fills the space between two open ends with track. With an end selected it joins that end to the nearest other open end; otherwise it joins the two open ends closest together. It picks the cheapest fit, using common pieces where it can and steering clear of hard-to-find ones. It can't see other track, so check the new pieces don't cross anything; Undo takes them away. A gap shorter than 62 mm can't be filled: delete the piece next to it first.</dd>
         <dt>Delete</dt>
         <dd>Removes the selected piece, or the piece the selected end belongs to. Tap a piece or an end to select it.</dd>
         <dt>Undo</dt>
@@ -89,10 +97,10 @@
       <p>Drag to pan. Pinch, or scroll with a mouse, to zoom. Parts → Fit to screen brings the whole layout back into view.</p>
 
       <h3>Parts and saving</h3>
-      <p><b>Parts</b> shows the layout's size, whether it fits your board, and the Kato items and packets to buy, rounded up to whole packets. <b>Layouts</b> has Kato's M1 and M2 sets (the M1 track is what comes in Kato's starter sets) and other examples, and lets you download or open a layout file. Your layout also saves itself in this browser.</p>
+      <p><b>Parts</b> shows the layout's size, whether it fits your board, and the Kato items and packets to buy, rounded up to whole packets, with a rough UK price. Each item is marked by how easy it is to buy: <b>Common</b> pieces most UK Kato dealers keep, <b class="c-less">Less common</b> ones fewer shops stock, and <b class="c-set">Set only</b> pieces you can only get inside a set or another piece's box. Pieces in the tray carry the same coloured dot. Prices are from UK shops in 2025–26 and will drift; where we haven't found one the item shows a dash and isn't in the total. <b>Layouts</b> has Kato's M1 and M2 sets (the M1 track is what comes in Kato's starter sets) and other examples, and lets you download or open a layout file. Your layout also saves itself in this browser.</p>
 
       <h3>Pieces in the planner</h3>
-      <p>Straights 248, 186, 124, 64 and 62 mm; the 62 mm feeder track; 45° curves R183, R282 and R315; 15° curves R315, R481 and R718; and the #6 electric turnout, left and right. Not yet included: other radii, #4 turnouts, crossings, double track, viaducts and slopes.</p>
+      <p>Straights 248, 186, 124, 64 and 62 mm; the 60 mm cut straight that comes with #4 turnouts; the 62 mm feeder track; the road crossing; a buffer stop; 45° curves R183, R282, R315 and R348; 15° curves R315, R481 and R718; and the #4 and #6 electric turnouts, left and right. Not yet included: other radii, crossings, double track, viaducts and slopes.</p>
     </div>
   </aside>
 
@@ -111,6 +119,7 @@
           <button data-joint="feed" title="A power feed: wires from your controller join the track here">Feed</button>
         </span>
       </span>
+      <button id="join" title="Fill the space between two open ends with track">Join</button>
       <button id="del" class="danger" disabled>Delete</button>
     </div>
     <div id="palette" class="palette"></div>

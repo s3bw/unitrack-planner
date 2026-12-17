@@ -15,21 +15,27 @@ The **?** button in the app explains all of this too, and opens by itself the fi
 - Tap a piece to select it and **Delete** it. Tap a joint between two pieces to make it a **Gap** (insulated joiners, the edge of an electrical block) or a **Feed** (a terminal UniJoiner).
 - Pinch or scroll to zoom, drag to pan.
 - When two ends nearly meet but don't, a red dashed line shows the gap in mm. Ends within 1.5 mm and 1° join by themselves, which is about the play Unitrack joiners take up.
-- **Parts** shows the size, track length, blocks (and any without a feed), whether it fits your board, and the list of Kato items and packets to buy. **Copy list** puts it on the clipboard.
-- **Layouts** has examples, including an oval with four passing loops split into 12 blocks, and lets you download or open a layout file. Your layout saves itself in the browser.
+- **Join** fills the space between two open ends with track: the selected end to its nearest open end, or else the two closest open ends. It searches for the cheapest chain of everyday pieces, weighting each piece by price and how hard it is to buy. It doesn't check for crossing other track, and Undo removes what it added.
+- **Parts** shows the size, track length, blocks (and any without a feed), whether it fits your board, and the list of Kato items and packets to buy with a rough UK price and total. Pieces that are less common or only come in sets are marked, in the list and with a dot in the tray. **Copy list** puts it on the clipboard.
+- **Layouts** has Kato's M1 and M2 sets, the V3–V6 variation sets added to M1 (V1 is the siding in M2; V2 is a viaduct, which needs height), and an oval with four passing loops split into 12 blocks. It also downloads or opens a layout file. Your layout saves itself in the browser.
 
 ## Pieces
 
-| Code | Piece | Kato no. | Pack |
-| --- | --- | --- | --- |
-| S248, S186, S124, S64, S62 | Straights | 20-000, 20-010, 20-020, 20-030, 20-040 | 4, 4, 4, 2, 4 |
-| Feed | 62 mm feeder track | 20-041 | 1 |
-| R315, R282, R183 | 45° curves | 20-120, 20-110, 20-172 | 4 |
-| R315·15, R481·15 | 15° curves | 20-121, 20-160 | 4 |
-| R718·15 | 15° curve, as in the V1 passing siding set | | |
-| #6 | Electric turnout, 186 mm, R718 15° | 20-202 left, 20-203 right | 1 |
+| Code | Piece | Kato no. | Pack | Buying |
+| --- | --- | --- | --- | --- |
+| S248, S186, S124, S64, S62 | Straights | 20-000, 20-010, 20-020, 20-030, 20-040 | 4, 4, 4, 2, 4 | Common |
+| S60 | 60 mm cut-side straight | | | Comes with #4 turnouts |
+| Feed | 62 mm feeder track | 20-041 | 1 | Less common |
+| X124 | 124 mm road crossing / rerailer | 20-021 | 1 | Less common |
+| Stop | 62 mm buffer stop | | | Comes in the V3 set |
+| R348, R315, R282 | 45° curves | 20-132, 20-120, 20-110 | 4 | Common |
+| R183 | 45° curve | 20-172 | 4 | Less common |
+| R315·15, R481·15 | 15° curves | 20-121, 20-160 | 4 | Common |
+| R718·15 | 15° curve | | | Comes in the V1 and V3 sets |
+| #6 | Electric turnout, 186 mm, R718 15° | 20-202 left, 20-203 right | 1 | Common |
+| #4 | Electric turnout, 126 mm, R481 15° | 20-220 left, 20-221 right | 1 | Common |
 
-All dimensions are Kato's published ones. Check part numbers and pack sizes with your shop before ordering.
+All dimensions are Kato's published ones; the #4 turnout's 126 mm straight route is worked out from Kato's track-centre plans. Prices are from UK shops in 2025–26 and the rarity tiers are a rough guide. Check part numbers, pack sizes and prices with your shop before ordering.
 
 ## Development
 
@@ -47,4 +53,5 @@ node --test test/*.test.mjs
 
 - `js/catalog.js`: the pieces and their geometry
 - `js/layout.js`: placing pieces, finding joints and gaps, blocks, the parts list, the examples
+- `js/autojoin.js`: the Join search
 - `js/app.js`: the canvas, touch input and panels
