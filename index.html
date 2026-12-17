@@ -63,6 +63,8 @@
       <ol>
         <li>Tap a piece in the tray at the bottom. It joins on at the <b class="c-sel">blue dot</b>, and the blue dot moves to its far end, so you can keep tapping pieces to lay a line of track.</li>
         <li>An <b class="c-open">orange dot</b> is an open end with nothing joined to it. Tap one to build from there instead.</li>
+        <li>You can also drag a piece up out of the tray onto the board. Drop it on an orange dot and it joins on there; drop it anywhere else and it sits loose where you let go.</li>
+        <li>To move track, tap a piece to select it, then drag it. Everything joined to it moves too. Let go with an end close to another open end and it snaps on.</li>
         <li>Pieces snap together with Kato's real sizes, so a loop only closes if the pieces really fit. Ends that line up within 1.5 mm join by themselves.</li>
         <li>If two ends nearly meet but don't, a <b class="c-gap">red dashed line</b> shows the gap in mm. Swap a straight for a shorter or longer one until it closes, or use <b>Join</b>.</li>
       </ol>
@@ -73,6 +75,10 @@
         <dd>Which way the next curve or turnout bends. Press it straight after placing a curve or turnout to swap that piece round.</dd>
         <dt>Flip</dt>
         <dd>Joins the piece you just placed on by its other end. Use it to enter a turnout from its straight or curved end instead of its points: each press tries the next end.</dd>
+        <dt>Rotate</dt>
+        <dd>Shows when a piece or scenery item is selected. Turns it by 15° a press. For track, everything joined to the piece turns with it.</dd>
+        <dt>Length</dt>
+        <dd>Shows when an expansion track is selected. Slide it from 78 to 108 mm. When you lay an expansion track pointing at an open end in that range, it stretches to meet it by itself.</dd>
         <dt>Join</dt>
         <dd>Fills the space between two open ends with track. With an end selected it joins that end to the nearest other open end; otherwise it joins the two open ends closest together. It picks the cheapest fit, using common pieces where it can and steering clear of hard-to-find ones. It can't see other track, so check the new pieces don't cross anything; Undo takes them away. A gap shorter than 62 mm can't be filled: delete the piece next to it first.</dd>
         <dt>Delete</dt>
@@ -93,14 +99,17 @@
       </dl>
       <p>The Parts panel counts your blocks and warns about any without a feed. <b>Add a feed to every block</b> there puts one in each for you.</p>
 
+      <h3>Scenery</h3>
+      <p>At the end of the tray are top-down mock-ups of a platform, a station building, a shop and a tree, at roughly N gauge size, for seeing how much room the layout leaves. Tap one to drop it in the middle of the screen, or drag it to where you want it. A platform dropped next to track lines itself up beside it: between the two tracks of a passing loop it fits as an island platform. Select scenery to drag it, Rotate it or Delete it. Scenery isn't on the parts list.</p>
+
       <h3>Moving around</h3>
-      <p>Drag to pan. Pinch, or scroll with a mouse, to zoom. Parts → Fit to screen brings the whole layout back into view.</p>
+      <p>Drag on an empty part of the board to pan. Pinch, or scroll with a mouse, to zoom. Parts → Fit to screen brings the whole layout back into view.</p>
 
       <h3>Parts and saving</h3>
       <p><b>Parts</b> shows the layout's size, whether it fits your board, and the Kato items and packets to buy, rounded up to whole packets, with a rough UK price. Each item is marked by how easy it is to buy: <b>Common</b> pieces most UK Kato dealers keep, <b class="c-less">Less common</b> ones fewer shops stock, and <b class="c-set">Set only</b> pieces you can only get inside a set or another piece's box. Pieces in the tray carry the same coloured dot. Prices are from UK shops in 2025–26 and will drift; where we haven't found one the item shows a dash and isn't in the total. <b>Layouts</b> has Kato's M1 and M2 sets (the M1 track is what comes in Kato's starter sets) and other examples, and lets you download or open a layout file. Your layout also saves itself in this browser.</p>
 
       <h3>Pieces in the planner</h3>
-      <p>Straights 248, 186, 124, 64 and 62 mm; the 60 mm cut straight that comes with #4 turnouts; the 62 mm feeder track; the road crossing; a buffer stop; 45° curves R183, R282, R315 and R348; 15° curves R315, R481 and R718; and the #4 and #6 electric turnouts, left and right. Not yet included: other radii, crossings, double track, viaducts and slopes.</p>
+      <p>Straights 248, 186, 124, 64 and 62 mm; the 78–108 mm expansion track; the 60 mm cut straight that comes with #4 turnouts; the 62 mm feeder track; the road crossing; the 62 mm buffer stop; 45° curves R183, R282, R315 and R348; 15° curves R315, R481 and R718; and the #4 and #6 electric turnouts, left and right. Not yet included: other radii, crossings, double track, viaducts and slopes.</p>
     </div>
   </aside>
 
@@ -118,6 +127,12 @@
           <button data-joint="ins" title="Insulated joiners: power stops here, splitting the track into separate blocks">Gap</button>
           <button data-joint="feed" title="A power feed: wires from your controller join the track here">Feed</button>
         </span>
+      </span>
+      <button id="rotate" title="Turn the selected scenery, or the selected track and everything joined to it, by 15°" hidden>Rotate</button>
+      <span id="lenTools" class="joint" hidden>
+        <span class="tag">Length</span>
+        <input id="lenIn" type="range" min="78" max="108" step="0.5" aria-label="Expansion track length in mm">
+        <output id="lenOut"></output>
       </span>
       <button id="join" title="Fill the space between two open ends with track">Join</button>
       <button id="del" class="danger" disabled>Delete</button>

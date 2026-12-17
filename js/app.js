@@ -1,8 +1,10 @@
-import { PIECES, TIERS, shapeOf, hasSide } from "./catalog.js";
+import { PIECES, TIERS, shapeOf, hasSide, clampLen } from "./catalog.js";
+import { SCENERY, addScenery, removeScenery, findScenery, hitScenery, snapPlatform } from "./scenery.js";
 import { autoJoin, describeSteps } from "./autojoin.js";
 import {
   newLayout, attach, removePiece, connections, blocks, partsList, bounds, trackLength,
   piecePolylines, worldEnds, findPiece, PRESETS, serialize, deserialize, autoFeeds, costOf,
+  fitExpansion, groupOf, rotatePieces, snapPieces,
 } from "./layout.js";
 
 const STORE = "unitrack-planner-layout";
@@ -11,7 +13,8 @@ const canvas = $("view");
 const ctx = canvas.getContext("2d");
 
 const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "X124", "R315_45", "R315_15", "R282_45", "R348_45", "R183_45",
-  "R481_15", "R718_15", "T6", "T4", "S60", "E62"];
+  "R481_15", "R718_15", "T6", "T4", "XP", "S60", "E62"];
+const SCENE_PALETTE = ["platform", "station", "shop", "tree"];
 
 const state = {
   L: loadSaved() || PRESETS.m1.build(),
@@ -21,6 +24,7 @@ const state = {
   last: null, // the piece just placed, and how, so Left/Right and Flip can redo it
   undo: [],
   conn: null,
+  ghost: null, // a piece or scenery item being dragged in from the tray
 };
 
 // ---- storage -------------------------------------------------------------------
@@ -81,6 +85,9 @@ function render() {
   const k = state.view.scale;
   const selPiece = state.sel?.kind === "piece" ? state.sel.id : null;
 
+  // scenery sits under the track
+  for (const item of state.L.scenery) drawScenery(item, state.sel?.kind === "scenery" && state.sel.id === item.id);
+
   // roadbed
   for (const p of state.L.pieces) {
     ctx.strokeStyle = p.id === selPiece ? css("--accent") : css("--roadbed");
@@ -140,14 +147,112 @@ function render() {
     const isSel = state.sel?.kind === "end" && state.sel.piece === e.piece && state.sel.end === e.end;
     arrow(e, isSel ? css("--accent") : css("--open"), isSel);
   }
-  if (!state.L.pieces.length) {
+  if (state.ghost) drawGhost(state.ghost);
+  if (!state.L.pieces.length && !state.L.scenery.length && !state.ghost) {
     ctx.fillStyle = css("--muted");
     ctx.font = "15px system-ui";
     ctx.textAlign = "center";
-    ctx.fillText("Pick a piece below to start", W / 2, H / 2);
+    ctx.fillText("Tap a piece below, or drag it up here", W / 2, H / 2);
     ctx.textAlign = "start";
   }
   renderStatus(conn);
+}
+
+const rad = (d) => (d * Math.PI) / 180;
+
+// Top-down scenery, drawn in board millimetres
+function drawScenery(item, selected, alpha = 1) {
+  const d = SCENERY[item.kind];
+  const k = state.view.scale;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(sx(item.x), sy(item.y));
+  ctx.scale(k, -k);
+  ctx.rotate(rad(item.rot));
+  ctx.lineWidth = 1 / k;
+  if (item.kind === "tree") {
+    ctx.fillStyle = dark ? "#2f5d2a" : "#5c9a46";
+    ctx.beginPath(); ctx.arc(0, 0, d.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = dark ? "#3f7a37" : "#79b65f";
+    ctx.beginPath(); ctx.arc(-d.r * 0.25, d.r * 0.25, d.r * 0.55, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = dark ? "#1d3b1a" : "#3d6e2e";
+    ctx.beginPath(); ctx.arc(0, 0, d.r, 0, Math.PI * 2); ctx.stroke();
+  } else if (item.kind === "platform") {
+    ctx.fillStyle = dark ? "#55524c" : "#d6d1c6";
+    ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    // yellow safety lines along both long edges
+    ctx.fillStyle = dark ? "#c9a227" : "#e0b43a";
+    ctx.fillRect(-d.w / 2, d.h / 2 - 2.5, d.w, 1.2);
+    ctx.fillRect(-d.w / 2, -d.h / 2 + 1.3, d.w, 1.2);
+    ctx.strokeStyle = dark ? "#77736b" : "#a9a397";
+    ctx.strokeRect(-d.w / 2, -d.h / 2, d.w, d.h);
+  } else {
+    // a building seen from above: a pitched roof with a ridge line
+    const roof = item.kind === "shop" ? (dark ? "#8c4636" : "#c0644b") : (dark ? "#4d5d73" : "#7d8fa8");
+    ctx.fillStyle = roof;
+    ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    ctx.fillStyle = "rgba(0,0,0,0.14)";
+    ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h / 2);
+    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath(); ctx.moveTo(-d.w / 2 + d.h / 2, 0); ctx.lineTo(d.w / 2 - d.h / 2, 0); ctx.stroke();
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(sgn * d.w / 2, d.h / 2); ctx.lineTo(sgn * (d.w / 2 - d.h / 2), 0); ctx.lineTo(sgn * d.w / 2, -d.h / 2);
+      ctx.stroke();
+    }
+    ctx.strokeRect(-d.w / 2, -d.h / 2, d.w, d.h);
+  }
+  if (selected) {
+    ctx.strokeStyle = css("--accent");
+    ctx.lineWidth = 2.5 / k;
+    if (d.shape === "circle") { ctx.beginPath(); ctx.arc(0, 0, d.r + 3, 0, Math.PI * 2); ctx.stroke(); }
+    else ctx.strokeRect(-d.w / 2 - 3, -d.h / 2 - 3, d.w + 6, d.h + 6);
+  }
+  ctx.restore();
+  if (k > 0.45 && item.kind !== "tree") {
+    ctx.fillStyle = css("--ink");
+    ctx.globalAlpha = 0.65;
+    ctx.font = "11px system-ui";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(d.short, sx(item.x), sy(item.y));
+    ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+    ctx.globalAlpha = 1;
+  }
+}
+
+// The piece being dragged in from the tray, where it would land
+function drawGhost(g) {
+  if (g.scenery) {
+    drawScenery({ kind: g.kind, x: g.wx, y: g.wy, rot: g.rot || 0 }, false, 0.6);
+    return;
+  }
+  const inst = ghostPiece(g);
+  if (!inst) return;
+  const k = state.view.scale;
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = g.at ? css("--accent") : css("--roadbed");
+  ctx.lineWidth = Math.max(25 * k, 3);
+  for (const line of piecePolylines(inst)) strokeLine(line);
+  ctx.strokeStyle = css("--rail");
+  ctx.lineWidth = Math.max(1.2 * k, 0.8);
+  for (const line of piecePolylines(inst)) strokeLine(line);
+  ctx.globalAlpha = 1;
+}
+
+// Where a dragged piece would go: joined to the open end it's over, or loose where it is.
+function ghostPiece(g) {
+  const L = state.L;
+  const temp = { ...L, pieces: [...L.pieces], nextId: L.nextId };
+  const len = g.at ? fitExpansion(L, g.at, g.type, state.conn) ?? undefined : undefined;
+  const inst = attach(temp, g.at, g.type, state.side, 0, len);
+  if (!g.at) {
+    // centre the loose piece on the pointer
+    const pts = piecePolylines(inst).flat();
+    const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length, cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+    inst.x += g.wx - cx; inst.y += g.wy - cy;
+  }
+  return inst;
 }
 
 function drawGrid() {
@@ -242,7 +347,8 @@ function label(p) {
   ctx.font = "11px system-ui";
   ctx.textAlign = "center";
   const sideTxt = hasSide(p.type) ? (p.side === "L" ? " L" : " R") : "";
-  ctx.fillText(PIECES[p.type].short + sideTxt, sx(m.x), sy(m.y) - Math.max(16 * state.view.scale, 8) - 2);
+  const name = PIECES[p.type].adjustable ? `${Math.round(p.len)} mm` : PIECES[p.type].short + sideTxt;
+  ctx.fillText(name, sx(m.x), sy(m.y) - Math.max(16 * state.view.scale, 8) - 2);
   ctx.textAlign = "start";
   ctx.globalAlpha = 1;
 }
@@ -255,6 +361,7 @@ function renderStatus(conn) {
   if (b) parts.push(`${(b.w / 1000).toFixed(2)} × ${(b.h / 1000).toFixed(2)} m`);
   if (conn.joints.some((j) => state.L.joints[j.key] === "ins")) parts.push(`${bl.length} blocks`);
   if (conn.open.length) parts.push(`${conn.open.length} open ends`);
+  if (state.L.scenery.length) parts.push(`${state.L.scenery.length} scenery`);
   if (conn.gaps.length) parts.push(`<span class="warn">${conn.gaps.length} gap${conn.gaps.length > 1 ? "s" : ""}</span>`);
   $("status").innerHTML = parts.join(" · ");
 }
@@ -301,6 +408,7 @@ function renderParts() {
       ${rows.length ? `<tfoot><tr><td colspan="4">Estimated total${cost.unpriced.length ? `<div class="note">Leaves out ${cost.unpriced.length} item${cost.unpriced.length > 1 ? "s" : ""} with no price: ${cost.unpriced.map((r) => esc(r.label)).join(", ")}</div>` : ""}</td><td class="n">${money(cost.total)}</td></tr></tfoot>` : ""}
     </table>
     ${cost.hard.length ? `<p class="small warnbox">Harder to buy: ${cost.hard.map((r) => `${esc(r.label)} (${TIERS[r.tier].label.toLowerCase()})`).join(", ")}. ${cost.hard.some((r) => r.tier === "set") ? "Set-only pieces mean buying the set they come in, or hunting for spares second-hand. " : ""}Swapping to common pieces usually costs less.</p>` : ""}
+    ${L.scenery.length ? `<p class="small">Scenery mock-ups (${L.scenery.length}) are only for planning space, so they aren't in the list.</p>` : ""}
     <p class="small">Packets are rounded up, and prices are for whole packets, from UK shops including VAT. Kato's V1 passing siding set (20-860) contains two #6 turnouts, two R718 15° curves and straights, so it can cover a passing loop.</p>
     <div class="actions">
       ${hasGaps && unfed ? `<button id="feedBtn">Add a feed to every block</button>` : ""}
@@ -344,16 +452,105 @@ function iconFor(type) {
   return `<svg viewBox="0 0 44 22" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
 }
 
+function sceneryIcon(kind) {
+  const shapes = {
+    tree: `<circle cx="22" cy="11" r="8" fill="#5c9a46"/><circle cx="20" cy="9" r="4" fill="#79b65f"/>`,
+    shop: `<rect x="12" y="4" width="20" height="14" fill="#c0644b"/><path d="M12 4l7 7h6l7-7M12 18l7-7M32 18l-7-7" stroke="rgba(0,0,0,.35)" fill="none"/>`,
+    station: `<rect x="3" y="6" width="38" height="11" fill="#7d8fa8"/><path d="M8 11.5h28" stroke="rgba(0,0,0,.35)"/>`,
+    platform: `<rect x="2" y="8" width="40" height="7" fill="#d6d1c6" stroke="#a9a397"/><path d="M2 9.6h40M2 13.4h40" stroke="#e0b43a"/>`,
+  };
+  return `<svg viewBox="0 0 44 22" aria-hidden="true">${shapes[kind]}</svg>`;
+}
+
 function buildPalette() {
-  $("palette").innerHTML = PALETTE.map((t) => {
+  const track = PALETTE.map((t) => {
     const p = PIECES[t];
     const tier = p.tier !== "common" ? `<span class="dot t-${p.tier}" title="${TIERS[p.tier].label}"></span>` : "";
     return `<button data-piece="${t}" title="${p.label} (${TIERS[p.tier].label.toLowerCase()})">${tier}${iconFor(t)}<span class="lbl">${p.short}</span><span class="grp">${p.group}</span></button>`;
-  }).join("");
+  });
+  const scene = SCENE_PALETTE.map((k) => {
+    const d = SCENERY[k];
+    return `<button data-scenery="${k}" title="${d.label}: ${d.note}">${sceneryIcon(k)}<span class="lbl">${d.short}</span><span class="grp">Scenery</span></button>`;
+  });
+  $("palette").innerHTML = track.join("") + `<span class="pal-sep" aria-hidden="true"></span>` + scene.join("");
   $("palette").onclick = (ev) => {
-    const b = ev.target.closest("button[data-piece]");
-    if (b) place(b.dataset.piece);
+    if (trayDrag.suppressClick) { trayDrag.suppressClick = false; return; }
+    const b = ev.target.closest("button");
+    if (b?.dataset.piece) place(b.dataset.piece);
+    else if (b?.dataset.scenery) placeScenery(b.dataset.scenery, state.view.cx, state.view.cy);
   };
+  $("palette").addEventListener("pointerdown", trayDown);
+}
+
+// ---- dragging pieces up from the tray --------------------------------------------
+// A press that moves upwards out of the tray picks the piece up; sideways scrolls the tray.
+const trayDrag = { item: null, x: 0, y: 0, active: false, suppressClick: false };
+
+function trayDown(e) {
+  const b = e.target.closest("button");
+  if (!b || !(b.dataset.piece || b.dataset.scenery)) return;
+  trayDrag.item = b.dataset.piece ? { type: b.dataset.piece } : { scenery: true, kind: b.dataset.scenery };
+  trayDrag.x = e.clientX; trayDrag.y = e.clientY;
+  trayDrag.active = false;
+  trayDrag.id = e.pointerId;
+}
+document.addEventListener("pointermove", (e) => {
+  if (!trayDrag.item || e.pointerId !== trayDrag.id) return;
+  const dx = e.clientX - trayDrag.x, dy = e.clientY - trayDrag.y;
+  if (!trayDrag.active) {
+    if (dy < -10 && Math.abs(dy) > Math.abs(dx)) trayDrag.active = true;
+    else if (Math.abs(dx) > 10) { trayDrag.item = null; return; }
+    else return;
+  }
+  const r = canvas.getBoundingClientRect();
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  if (px < 0 || py < 0 || px > r.width || py > r.height) { state.ghost = null; render(); return; }
+  const g = { ...trayDrag.item, wx: wx(px), wy: wy(py) };
+  if (!g.scenery) {
+    // join to an open end if the pointer is near one
+    const end = state.conn.open
+      .map((o) => ({ o, d: Math.hypot(sx(o.x) - px, sy(o.y) - py) }))
+      .filter((c) => c.d < 44).sort((a, b) => a.d - b.d)[0];
+    g.at = end ? { piece: end.o.piece, end: end.o.end } : null;
+  }
+  state.ghost = g;
+  render();
+});
+const trayUp = (e) => {
+  if (!trayDrag.item || e.pointerId !== trayDrag.id) return;
+  const g = state.ghost;
+  const was = trayDrag.active;
+  trayDrag.item = null;
+  trayDrag.active = false;
+  state.ghost = null;
+  if (!was) return;
+  trayDrag.suppressClick = true;
+  setTimeout(() => { trayDrag.suppressClick = false; }, 400);
+  if (!g || e.type === "pointercancel") { render(); return; }
+  if (g.scenery) { placeScenery(g.kind, g.wx, g.wy); return; }
+  snapshot();
+  const inst = ghostPiece(g);
+  inst.id = state.L.nextId++;
+  state.L.pieces.push(inst);
+  const out = defaultOut(g.type, 0);
+  state.last = { id: inst.id, type: g.type, at: g.at, via: 0, out, side: state.side, len: inst.len };
+  state.sel = { kind: "end", piece: inst.id, end: out };
+  changed();
+  if (PIECES[g.type].adjustable) hint(`Expansion track set to ${Math.round(inst.len)} mm`);
+  else if (!g.at) hint("Placed loose. Tap it, then drag to move it or Rotate to turn it");
+};
+document.addEventListener("pointerup", trayUp);
+document.addEventListener("pointercancel", trayUp);
+
+function placeScenery(kind, x, y) {
+  snapshot();
+  const item = addScenery(state.L, kind, x, y, 0);
+  const snapped = snapPlatform(item, state.L.pieces.flatMap((p) => piecePolylines(p)));
+  state.sel = { kind: "scenery", id: item.id };
+  state.last = null;
+  changed();
+  hint(snapped ? "Platform lined up beside the track. Drag to move it, Rotate to turn it"
+    : `${SCENERY[kind].label} added. Drag to move it, Rotate to turn it`);
 }
 
 function place(type) {
@@ -370,9 +567,14 @@ function place(type) {
     else { hint("Tap an orange end first, to say where the piece goes"); return; }
   }
   snapshot();
-  const inst = attach(L, at, type, state.side, 0);
+  const len = PIECES[type].adjustable && at ? fitExpansion(L, at, type, state.conn) ?? undefined : undefined;
+  const inst = attach(L, at, type, state.side, 0, len);
   const out = defaultOut(type, 0);
-  state.last = { id: inst.id, type, at, via: 0, out, side: state.side };
+  state.last = { id: inst.id, type, at, via: 0, out, side: state.side, len: inst.len };
+  if (PIECES[type].adjustable) {
+    setTimeout(() => hint(len !== undefined ? `Expansion track stretched to ${Math.round(inst.len)} mm to meet the next end`
+      : `Expansion track at ${inst.len} mm. Tap it to change its length`), 0);
+  }
   state.sel = { kind: "end", piece: inst.id, end: out };
   if (!at) state.view = { cx: inst.x + 300, cy: inst.y, scale: Math.min(W / 1500, H / 900) };
   changed();
@@ -409,7 +611,7 @@ function redoLast(change) {
   const n = shapeOf(last.type, "L").ends.length;
   const via = change.via ?? last.via;
   const side = change.side ?? findSideOf(last);
-  const inst = attach(L, last.at, last.type, side, via);
+  const inst = attach(L, last.at, last.type, side, via, last.len);
   // keep the new piece where the old one was in the list of ids
   const out = defaultOut(last.type, via % n);
   state.last = { ...last, id: inst.id, via, out, side };
@@ -424,7 +626,15 @@ function refreshTools() {
   $("sideL").classList.toggle("on", state.side === "L");
   $("sideR").classList.toggle("on", state.side === "R");
   const sel = state.sel;
-  $("del").disabled = !(sel?.kind === "piece" || sel?.kind === "end");
+  $("del").disabled = !(sel?.kind === "piece" || sel?.kind === "end" || sel?.kind === "scenery");
+  $("rotate").hidden = !(sel?.kind === "piece" || sel?.kind === "scenery");
+  const xp = sel?.kind === "piece" ? findPiece(state.L, sel.id) : null;
+  const adj = xp && PIECES[xp.type].adjustable;
+  $("lenTools").hidden = !adj;
+  if (adj) {
+    $("lenIn").min = adj.min; $("lenIn").max = adj.max; $("lenIn").value = xp.len;
+    $("lenOut").textContent = Math.round(xp.len) + " mm";
+  }
   $("jointTools").hidden = sel?.kind !== "joint";
   if (sel?.kind === "joint") {
     const st = state.L.joints[sel.key] || "";
@@ -450,7 +660,12 @@ let gesture = null;
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-  if (pointers.size === 1) gesture = { kind: "tap", x: e.offsetX, y: e.offsetY, cx: state.view.cx, cy: state.view.cy };
+  if (pointers.size === 1) {
+    gesture = { kind: "tap", x: e.offsetX, y: e.offsetY, cx: state.view.cx, cy: state.view.cy };
+    // pressing on the selected piece or scenery item picks it up to move it
+    const target = grabTarget(e.offsetX, e.offsetY);
+    if (target) gesture.grab = target;
+  }
   else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     gesture = { kind: "pinch", d: Math.hypot(a.x - b.x, a.y - b.y), scale: state.view.scale,
@@ -469,9 +684,24 @@ canvas.addEventListener("pointermove", (e) => {
     state.view.cx = gesture.wx - (mx - W / 2) / state.view.scale;
     state.view.cy = gesture.wy + (my - H / 2) / state.view.scale;
     render();
+  } else if (gesture.kind === "move" || (gesture.kind === "tap" && gesture.grab
+      && Math.hypot(e.offsetX - gesture.x, e.offsetY - gesture.y) > 6)) {
+    if (gesture.kind === "tap") { gesture.kind = "move"; snapshot(); gesture.lx = wx(gesture.x); gesture.ly = wy(gesture.y); }
+    const mx = wx(e.offsetX), my = wy(e.offsetY);
+    const ddx = mx - gesture.lx, ddy = my - gesture.ly;
+    gesture.lx = mx; gesture.ly = my;
+    const g = gesture.grab;
+    if (g.kind === "scenery") {
+      const item = findScenery(state.L, g.id);
+      if (item) { item.x += ddx; item.y += ddy; }
+    } else {
+      for (const p of state.L.pieces) if (g.ids.has(p.id)) { p.x += ddx; p.y += ddy; }
+      state.conn = connections(state.L);
+    }
+    render();
   } else if (gesture.kind === "tap" || gesture.kind === "pan") {
     const dx = e.offsetX - gesture.x, dy = e.offsetY - gesture.y;
-    if (gesture.kind === "tap" && Math.hypot(dx, dy) > 6) gesture.kind = "pan";
+    if (gesture.kind === "tap" && Math.hypot(dx, dy) > 6) gesture.kind = gesture.grab ? "move" : "pan";
     if (gesture.kind === "pan") {
       state.view.cx = gesture.cx - dx / state.view.scale;
       state.view.cy = gesture.cy + dy / state.view.scale;
@@ -483,6 +713,7 @@ const endPointer = (e) => {
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
   if (gesture?.kind === "tap" && pointers.size === 0 && e.type === "pointerup") tap(e.offsetX, e.offsetY);
+  if (gesture?.kind === "move" && pointers.size === 0) finishMove(gesture.grab);
   if (pointers.size === 0) gesture = null;
   else if (gesture?.kind === "pinch") gesture = null;
 };
@@ -497,6 +728,27 @@ canvas.addEventListener("wheel", (e) => {
   render();
 }, { passive: false });
 const clampScale = (s) => Math.min(6, Math.max(0.03, s));
+
+function grabTarget(px, py) {
+  const sel = state.sel;
+  if (sel?.kind === "scenery") {
+    const item = findScenery(state.L, sel.id);
+    if (item && hitScenery(item, wx(px), wy(py), 10 / state.view.scale)) return { kind: "scenery", id: item.id };
+  }
+  if (sel?.kind === "piece") {
+    const p = pickPiece(px, py);
+    if (p && p.id === sel.id) return { kind: "track", ids: groupOf(state.L, p.id, state.conn) };
+  }
+  return null;
+}
+
+function finishMove(g) {
+  if (g.kind === "scenery") {
+    const item = findScenery(state.L, g.id);
+    if (item && snapPlatform(item, state.L.pieces.flatMap((p) => piecePolylines(p)), 30)) hint("Platform lined up beside the track");
+  } else if (snapPieces(state.L, g.ids)) hint("Joined up");
+  changed();
+}
 
 function tap(px, py) {
   const conn = state.conn;
@@ -514,8 +766,13 @@ function tap(px, py) {
       hint("Joint: Normal passes power on, Gap cuts it (a block edge), Feed brings power in");
     } else {
       const piece = pickPiece(px, py);
-      state.sel = piece ? { kind: "piece", id: piece.id } : null;
-      if (piece) hint(PIECES[piece.type].label + (hasSide(piece.type) ? (piece.side === "L" ? ", left" : ", right") : "") + " selected");
+      const item = piece ? null : [...state.L.scenery].reverse().find((it) => hitScenery(it, wx(px), wy(py), 6 / state.view.scale));
+      state.sel = piece ? { kind: "piece", id: piece.id } : item ? { kind: "scenery", id: item.id } : null;
+      if (piece) {
+        const n = groupOf(state.L, piece.id, conn).size;
+        hint(PIECES[piece.type].label + (hasSide(piece.type) ? (piece.side === "L" ? ", left" : ", right") : "")
+          + ` selected. Drag to move ${n > 1 ? `it and the ${n - 1} pieces joined to it` : "it"}`);
+      } else if (item) hint(`${SCENERY[item.kind].label} selected. Drag to move it`);
     }
     state.last = null;
   }
@@ -551,6 +808,9 @@ $("flip").onclick = () => {
   redoLast({ via: (last.via + 1) % n });
 };
 $("del").onclick = () => {
+  if (state.sel?.kind === "scenery") {
+    snapshot(); removeScenery(state.L, state.sel.id); state.sel = null; changed(); return;
+  }
   // a selected piece, or the piece a selected end belongs to
   const id = state.sel?.kind === "piece" ? state.sel.id : state.sel?.kind === "end" ? state.sel.piece : null;
   if (!id) return;
@@ -567,6 +827,33 @@ $("del").onclick = () => {
   }
   changed();
 };
+$("rotate").onclick = () => {
+  const sel = state.sel;
+  if (sel?.kind === "scenery") {
+    const item = findScenery(state.L, sel.id);
+    if (!item) return;
+    snapshot(); item.rot = (item.rot + 15) % 360; changed();
+  } else if (sel?.kind === "piece") {
+    const p = findPiece(state.L, sel.id);
+    if (!p) return;
+    const ids = groupOf(state.L, p.id, state.conn);
+    // turn the group about the selected piece's middle
+    const pts = piecePolylines(p).flat();
+    const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
+    snapshot(); rotatePieces(state.L, ids, 15, cx, cy); changed();
+  }
+};
+let lenSnap = false;
+$("lenIn").oninput = () => {
+  const p = state.sel?.kind === "piece" ? findPiece(state.L, state.sel.id) : null;
+  if (!p || !PIECES[p.type].adjustable) return;
+  if (!lenSnap) { snapshot(); lenSnap = true; }
+  p.len = clampLen(p.type, Number($("lenIn").value));
+  $("lenOut").textContent = Math.round(p.len) + " mm";
+  state.conn = connections(state.L);
+  save(); render();
+};
+$("lenIn").onchange = () => { lenSnap = false; changed(); };
 $("join").onclick = () => {
   const end = state.sel?.kind === "end" ? { piece: state.sel.piece, end: state.sel.end } : null;
   hint("Looking for pieces that fit…");

@@ -254,3 +254,13 @@ table.parts .note { color: var(--muted); font-size: 12px; }
 .palette .dot.t-set { background: var(--set); }
 table.parts tfoot td { font-weight: 600; border-top: 2px solid var(--line); padding-top: 6px; }
 .warnbox { border-left: 3px solid var(--less); padding-left: 8px; }
+.palette { touch-action: pan-x; }
+.palette .pal-sep { flex: 0 0 1px; align-self: stretch; background: var(--line); margin: 4px 4px; }
+#rotate[hidden], #lenTools[hidden] { display: none; }
+#lenIn { width: 110px; }
+#lenOut { font-size: 12px; min-width: 46px; font-variant-numeric: tabular-nums; }
+/* keep the tools on one row on a phone: scroll sideways if they don't fit */
+.tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tools::-webkit-scrollbar { display: none; }
+.tools > * { flex: 0 0 auto; }
+@media (max-width: 480px) { .tools button { padding: 7px 10px; } }

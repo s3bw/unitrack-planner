@@ -1,5 +1,5 @@
 // The layout: placed pieces, how their ends join, the parts list, and preset layouts.
-import { PIECES, EXTRAS, shapeOf, partOf, hasSide } from "./catalog.js";
+import { PIECES, EXTRAS, shapeOf, partOf, hasSide, clampLen } from "./catalog.js";
 
 export const JOIN_TOL = 1.5; // mm: Unitrack joiners take up this much play
 export const ANGLE_TOL = 1.0; // degrees
@@ -14,7 +14,7 @@ export const norm = (a) => {
 };
 
 export function newLayout() {
-  return { version: 1, nextId: 1, pieces: [], joints: {}, board: { w: 3200, h: 900 } };
+  return { version: 1, nextId: 1, pieces: [], joints: {}, scenery: [], board: { w: 3200, h: 900 } };
 }
 
 function toWorld(inst, x, y) {
@@ -23,7 +23,7 @@ function toWorld(inst, x, y) {
 }
 
 export function worldEnds(inst) {
-  return shapeOf(inst.type, inst.side).ends.map((e, i) => {
+  return shapeOf(inst.type, inst.side, inst.len).ends.map((e, i) => {
     const p = toWorld(inst, e.x, e.y);
     return { piece: inst.id, end: i, x: p.x, y: p.y, a: norm(e.a + inst.rot) };
   });
@@ -32,7 +32,7 @@ export function worldEnds(inst) {
 // Points along a piece's centrelines, for drawing, hit tests and size.
 export function piecePolylines(inst, step = 8) {
   const out = [];
-  for (const p of shapeOf(inst.type, inst.side).paths) {
+  for (const p of shapeOf(inst.type, inst.side, inst.len).paths) {
     const pts = [];
     if (p.kind === "line") {
       pts.push(toWorld(inst, p.x1, p.y1), toWorld(inst, p.x2, p.y2));
@@ -53,10 +53,12 @@ export function findPiece(L, id) {
 }
 
 // Place a piece so that its end `via` meets the open end `at` (or the origin if none).
-export function attach(L, at, type, side = "L", via = 0) {
+export function attach(L, at, type, side = "L", via = 0, len) {
   if (!PIECES[type]) throw new Error("Unknown piece " + type);
   side = hasSide(type) ? side : "L";
-  const ends = shapeOf(type, side).ends;
+  if (PIECES[type].adjustable) len = clampLen(type, len ?? PIECES[type].len);
+  else len = undefined;
+  const ends = shapeOf(type, side, len).ends;
   via = ((via % ends.length) + ends.length) % ends.length;
   const le = ends[via];
   let px = 0, py = 0, h = 0;
@@ -71,11 +73,80 @@ export function attach(L, at, type, side = "L", via = 0) {
   // so end `via` ends up facing west)
   const rot = norm(h + 180 - le.a);
   const inst = { id: L.nextId++, type, side, x: 0, y: 0, rot };
+  if (len !== undefined) inst.len = len;
   const off = toWorld({ x: 0, y: 0, rot }, le.x, le.y);
   inst.x = px - off.x;
   inst.y = py - off.y;
   L.pieces.push(inst);
   return inst;
+}
+
+// How long an expansion track at open end `at` must be to meet an open end straight ahead.
+// Returns the length, or null if no end lines up within the piece's range.
+export function fitExpansion(L, at, type = "XP", conn = connections(L)) {
+  const a = PIECES[type].adjustable;
+  const host = findPiece(L, at.piece);
+  if (!host || !a) return null;
+  const from = worldEnds(host)[at.end];
+  const c = Math.cos(rad(from.a)), s = Math.sin(rad(from.a));
+  let best = null;
+  for (const e of conn.open) {
+    if (e.piece === at.piece) continue;
+    if (Math.abs(norm(e.a - from.a - 180)) > ANGLE_TOL) continue;
+    const dx = e.x - from.x, dy = e.y - from.y;
+    const along = dx * c + dy * s, side = -dx * s + dy * c;
+    if (Math.abs(side) > JOIN_TOL || along < a.min - JOIN_TOL || along > a.max + JOIN_TOL) continue;
+    if (best === null || along < best) best = along;
+  }
+  return best === null ? null : clampLen(type, best);
+}
+
+// The ids of every piece joined to piece `id`, through any chain of joints.
+export function groupOf(L, id, conn = connections(L)) {
+  const adj = new Map();
+  for (const j of conn.joints) {
+    for (const [p, q] of [[j.a.piece, j.b.piece], [j.b.piece, j.a.piece]]) {
+      if (!adj.has(p)) adj.set(p, []);
+      adj.get(p).push(q);
+    }
+  }
+  const seen = new Set([id]);
+  const todo = [id];
+  while (todo.length) {
+    for (const q of adj.get(todo.pop()) || []) if (!seen.has(q)) { seen.add(q); todo.push(q); }
+  }
+  return seen;
+}
+
+// Turn a set of pieces by `deg` about the point (cx, cy).
+export function rotatePieces(L, ids, deg, cx, cy) {
+  const c = Math.cos(rad(deg)), s = Math.sin(rad(deg));
+  for (const p of L.pieces) {
+    if (!ids.has(p.id)) continue;
+    const dx = p.x - cx, dy = p.y - cy;
+    p.x = cx + c * dx - s * dy;
+    p.y = cy + s * dx + c * dy;
+    p.rot = norm(p.rot + deg);
+  }
+}
+
+// After moving a set of pieces, nudge them so one of their open ends meets an open end
+// of other track, if one is within `near` mm and facing it. Returns true if it snapped.
+export function snapPieces(L, ids, near = 12) {
+  const conn = connections(L);
+  let best = null;
+  for (const a of conn.open) {
+    if (!ids.has(a.piece)) continue;
+    for (const b of conn.open) {
+      if (ids.has(b.piece)) continue;
+      if (Math.abs(norm(a.a - b.a - 180)) > ANGLE_TOL) continue;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d <= near && (!best || d < best.d)) best = { d, dx: b.x - a.x, dy: b.y - a.y };
+    }
+  }
+  if (!best) return false;
+  for (const p of L.pieces) if (ids.has(p.id)) { p.x += best.dx; p.y += best.dy; }
+  return true;
 }
 
 export function removePiece(L, id) {
@@ -174,7 +245,7 @@ export function bounds(L) {
 }
 
 export function trackLength(L) {
-  return L.pieces.reduce((s, p) => s + shapeOf(p.type, p.side).length, 0);
+  return L.pieces.reduce((s, p) => s + shapeOf(p.type, p.side, p.len).length, 0);
 }
 
 // The parts list: pieces by Kato item, packets to buy, and the joiners.
@@ -232,7 +303,7 @@ export function chain(L, from, steps) {
   let last = null;
   for (const raw of steps) {
     const s = typeof raw === "string" ? { type: raw } : raw;
-    last = attach(L, at, s.type, s.side || "L", s.via || 0);
+    last = attach(L, at, s.type, s.side || "L", s.via || 0, s.len);
     at = { piece: last.id, end: s.out ?? (s.via === 1 ? 0 : 1) };
   }
   return { last, at };
@@ -413,7 +484,8 @@ export function deserialize(text) {
     if (!PIECES[p.type]) throw new Error("Unknown piece in file: " + p.type);
   }
   L.joints = L.joints || {};
+  L.scenery = Array.isArray(L.scenery) ? L.scenery : [];
   L.board = L.board || { w: 3200, h: 900 };
-  L.nextId = Math.max(L.nextId || 1, ...L.pieces.map((p) => p.id + 1), 1);
+  L.nextId = Math.max(L.nextId || 1, ...L.pieces.map((p) => p.id + 1), ...L.scenery.map((s) => s.id + 1), 1);
   return L;
 }

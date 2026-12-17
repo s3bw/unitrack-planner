@@ -9,7 +9,10 @@ It runs in the browser, on a phone too: **https://s3bw.github.io/unitrack-planne
 The **?** button in the app explains all of this too, and opens by itself the first time.
 
 - Pick a piece from the tray at the bottom. It joins on at the selected end (the blue dot), and the next piece goes on its far end.
-- Tap any orange dot (an open end) to build from there instead.
+- Tap any orange dot (an open end) to build from there instead, or drag a piece up out of the tray: drop it on an open end to join it there, or anywhere else to leave it loose.
+- Select a piece and drag it to move it and everything joined to it; it snaps onto a nearby open end when you let go. **Rotate** turns the selection by 15°.
+- The expansion track stretches from 78 to 108 mm. Laid pointing at an open end in that range, it fits itself; select it to set the length with a slider.
+- The tray ends with top-down scenery mock-ups (platform, station building, shop, tree) at roughly N gauge size. A platform dropped by track lines up beside it, and between a passing loop's tracks it fits as an island platform. Scenery isn't on the parts list.
 - **Left / Right** sets which way curves and turnouts bend. Changing it straight after placing a piece redoes that piece.
 - **Flip** attaches the piece just placed by its other end. For a turnout it steps through all three ends, so you can come into it from the straight or diverging side.
 - Tap a piece to select it and **Delete** it. Tap a joint between two pieces to make it a **Gap** (insulated joiners, the edge of an electrical block) or a **Feed** (a terminal UniJoiner).
@@ -27,7 +30,8 @@ The **?** button in the app explains all of this too, and opens by itself the fi
 | S60 | 60 mm cut-side straight | | | Comes with #4 turnouts |
 | Feed | 62 mm feeder track | 20-041 | 1 | Less common |
 | X124 | 124 mm road crossing / rerailer | 20-021 | 1 | Less common |
-| Stop | 62 mm buffer stop | | | Comes in the V3 set |
+| Exp | Expansion track, 78–108 mm | 20-050 | 1 | Common |
+| Stop | 62 mm buffer stop (type B) | 20-047 | 2 | Common |
 | R348, R315, R282 | 45° curves | 20-132, 20-120, 20-110 | 4 | Common |
 | R183 | 45° curve | 20-172 | 4 | Less common |
 | R315·15, R481·15 | 15° curves | 20-121, 20-160 | 4 | Common |
@@ -54,4 +58,5 @@ node --test test/*.test.mjs
 - `js/catalog.js`: the pieces and their geometry
 - `js/layout.js`: placing pieces, finding joints and gaps, blocks, the parts list, the examples
 - `js/autojoin.js`: the Join search
+- `js/scenery.js`: the scenery mock-ups
 - `js/app.js`: the canvas, touch input and panels

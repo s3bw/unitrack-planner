@@ -9,6 +9,8 @@ const rad = (d) => (d * Math.PI) / 180;
 // Pieces the search may use. Feeders, crossings, stops, turnouts and set-only pieces are left out.
 export const FILL_PIECES = ["S248", "S186", "S124", "S64", "S62", "R315_45", "R315_15", "R481_15", "R282_45", "R348_45", "R183_45"];
 const JOINT_COST = 0.4; // every extra joint is a little worse
+const XP = PIECES.XP.adjustable;
+const XP_COST = planCost("XP") + JOINT_COST;
 const GRID = 1.5; // mm: states closer than this count as the same place
 
 function moves() {
@@ -17,7 +19,7 @@ function moves() {
     const sides = PIECES[type].group === "Curve" ? ["L", "R"] : ["L"];
     for (const side of sides) {
       const e = shapeOf(type, side).ends[1];
-      out.push({ type, side, x: e.x, y: e.y, a: e.a, cost: planCost(type) + JOINT_COST, len: shapeOf(type, side).length });
+      out.push({ type, side, x: e.x, y: e.y, a: e.a, cost: planCost(type) + JOINT_COST, size: shapeOf(type, side).length });
     }
   }
   return out;
@@ -59,7 +61,7 @@ export function findFill(from, to, opts = {}) {
   const turn = norm(goalA - from.a);
   if (Math.abs(turn / 15 - Math.round(turn / 15)) * 15 > ANGLE_TOL) return null;
   const M = moves();
-  const perMm = Math.min(...M.map((m) => m.cost / m.len)); // cheapest cost per mm, for the estimate
+  const perMm = Math.min(...M.map((m) => m.cost / m.size)); // cheapest cost per mm, for the estimate
   const d0 = Math.hypot(to.x - from.x, to.y - from.y);
   const roam = d0 + 700; // don't wander far from the two ends
   const seen = new Map();
@@ -72,13 +74,25 @@ export function findFill(from, to, opts = {}) {
     const s = heap.pop();
     expanded++;
     const d = Math.hypot(to.x - s.x, to.y - s.y);
-    if (s.n > 0 && d <= JOIN_TOL && Math.abs(norm(s.a - goalA)) <= ANGLE_TOL) {
+    if (s.n > 0 && d <= JOIN_TOL + (s.goal ? 0.01 : 0) && Math.abs(norm(s.a - goalA)) <= ANGLE_TOL) {
       const steps = [];
-      for (let t = s; t.move; t = t.prev) steps.push({ type: t.move.type, side: t.move.side });
+      for (let t = s; t.move; t = t.prev) {
+        steps.push(t.move.len !== undefined ? { type: t.move.type, side: t.move.side, len: t.move.len } : { type: t.move.type, side: t.move.side });
+      }
       return steps.reverse();
     }
-    if (s.n >= maxPieces) continue;
+    if (s.goal || s.n >= maxPieces) continue;
     const c = Math.cos(rad(s.a)), sn = Math.sin(rad(s.a));
+    // can an expansion track reach the target from here, straight ahead?
+    if (Math.abs(norm(s.a - goalA)) <= ANGLE_TOL) {
+      const dx = to.x - s.x, dy = to.y - s.y;
+      const along = dx * c + dy * sn, side = -dx * sn + dy * c;
+      if (Math.abs(side) <= JOIN_TOL && along >= XP.min - JOIN_TOL && along <= XP.max + JOIN_TOL) {
+        const g = s.g + XP_COST;
+        heap.push({ x: to.x, y: to.y, a: s.a, g, f: g, n: s.n + 1, prev: s, goal: true,
+          move: { type: "XP", side: "L", len: Math.min(XP.max, Math.max(XP.min, along)) } });
+      }
+    }
     for (const m of M) {
       const x = s.x + c * m.x - sn * m.y;
       const y = s.y + sn * m.x + c * m.y;
@@ -137,7 +151,7 @@ export function autoJoin(L, end = null, opts = {}) {
     }
   }
   const short = pairs.find(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y) < 62);
-  if (short) return { error: "That gap is shorter than the shortest straight (62 mm): delete the piece next to it and join again" };
+  if (short) return { error: "That gap is too short for any piece: delete the piece next to it and join again, and an expansion track can fill the space" };
   return { error: Date.now() > deadline
     ? "Couldn't find a fit quickly: lay a few pieces towards the other end, then try again"
     : "Couldn't find standard pieces that fit there" };
@@ -147,7 +161,7 @@ export function describeSteps(steps) {
   const counts = new Map();
   for (const s of steps) {
     const p = PIECES[s.type];
-    const name = p.short + (p.group === "Curve" ? " " + s.side : "");
+    const name = s.len !== undefined ? `expansion track at ${Math.round(s.len)} mm` : p.short + (p.group === "Curve" ? " " + s.side : "");
     counts.set(name, (counts.get(name) || 0) + 1);
   }
   return [...counts].map(([n, c]) => (c > 1 ? c + " × " : "") + n).join(", ");

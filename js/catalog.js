@@ -78,8 +78,9 @@ export const PIECES = {
   F62: { label: "62 mm feeder track", short: "Feed", part: "20-041", pack: 1, price: null, tier: "less", group: "Straight", feeder: true, ...straight(62) },
   X124: { label: "124 mm road crossing / rerailer", short: "X124", part: "20-021", pack: 1, price: null, tier: "less", group: "Straight", ...straight(124),
     note: "In the M1 and M2 sets; check the pack size if buying separately" },
-  E62: { label: "62 mm buffer stop", short: "Stop", part: null, pack: 1, price: null, tier: "set", group: "Straight", bumper: true, ...bumper(62),
-    note: "Comes in the V3 yard set" },
+  XP: { label: "Expansion track, 78–108 mm", short: "Exp", part: "20-050", pack: 1, price: 7.2, tier: "common", group: "Straight",
+    adjustable: { min: 78, max: 108 }, len: 78, ...straight(78), note: "Slides to any length from 78 to 108 mm" },
+  E62: { label: "62 mm buffer stop", short: "Stop", part: "20-047", pack: 2, price: 8.4, tier: "common", group: "Straight", bumper: true, ...bumper(62) },
 
   R183_45: { label: "R183 45° curve", short: "R183", part: "20-172", pack: 4, price: null, tier: "less", group: "Curve", r: 183, deg: 45 },
   R282_45: { label: "R282 45° curve", short: "R282", part: "20-110", pack: 4, price: null, tier: "common", group: "Curve", r: 282, deg: 45 },
@@ -97,12 +98,19 @@ export const PIECES = {
 };
 
 // Geometry for a piece type, with its side (L/R) for curves and turnouts.
-export function shapeOf(type, side = "L") {
+export function shapeOf(type, side = "L", len) {
   const p = PIECES[type];
   if (!p) throw new Error("Unknown piece " + type);
+  if (p.adjustable) return straight(clampLen(type, len ?? p.len));
   if (p.group === "Curve") return curve(p.r, p.deg, side);
   if (p.group === "Turnout") return turnout(p.len, p.r, p.deg, side);
   return { ends: p.ends, paths: p.paths, length: p.length };
+}
+
+// Keep an adjustable piece's length inside what it can really stretch to.
+export function clampLen(type, len) {
+  const a = PIECES[type].adjustable;
+  return a ? Math.min(a.max, Math.max(a.min, len)) : len;
 }
 
 export function partOf(type, side = "L") {
