@@ -493,10 +493,13 @@ function tap(px, py) {
     state.last = null;
   } else {
     const joint = conn.joints.find((j) => hit(j.x, j.y, 16));
-    if (joint) state.sel = { kind: "joint", key: joint.key };
-    else {
+    if (joint) {
+      state.sel = { kind: "joint", key: joint.key };
+      hint("Joint: Normal passes power on, Gap cuts it (a block edge), Feed brings power in");
+    } else {
       const piece = pickPiece(px, py);
       state.sel = piece ? { kind: "piece", id: piece.id } : null;
+      if (piece) hint(PIECES[piece.type].label + (hasSide(piece.type) ? (piece.side === "L" ? ", left" : ", right") : "") + " selected");
     }
     state.last = null;
   }
@@ -564,7 +567,12 @@ $("undo").onclick = () => {
   state.last = null;
   changed();
 };
-$("partsBtn").onclick = () => { $("parts").hidden = false; renderParts(); };
+$("partsBtn").onclick = () => { $("help").hidden = true; $("parts").hidden = false; renderParts(); };
+$("helpBtn").onclick = () => { $("parts").hidden = true; $("help").hidden = false; };
+$("helpClose").onclick = () => {
+  $("help").hidden = true;
+  try { localStorage.setItem(STORE + "-seen-help", "1"); } catch { /* fine */ }
+};
 $("partsClose").onclick = () => { $("parts").hidden = true; };
 $("menuBtn").onclick = (e) => { e.stopPropagation(); $("menu").hidden = !$("menu").hidden; };
 document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) $("menu").hidden = true; });
@@ -626,5 +634,7 @@ resize();
 fit();
 render();
 refreshTools();
+// show the help the first time someone opens the planner
+try { if (!localStorage.getItem(STORE + "-seen-help")) $("help").hidden = false; } catch { /* fine */ }
 // for the browser test
 window.__planner = { state, place, setSide, connections, partsList };

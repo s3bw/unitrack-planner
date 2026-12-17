@@ -6,6 +6,8 @@ It runs in the browser, on a phone too: **https://s3bw.github.io/unitrack-planne
 
 ## Using it
 
+The **?** button in the app explains all of this too, and opens by itself the first time.
+
 - Pick a piece from the tray at the bottom. It joins on at the selected end (the blue dot), and the next piece goes on its far end.
 - Tap any orange dot (an open end) to build from there instead.
 - **Left / Right** sets which way curves and turnouts bend. Changing it straight after placing a piece redoes that piece.

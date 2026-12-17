@@ -218,3 +218,20 @@ table.parts .note { color: var(--muted); font-size: 12px; }
 .bad { color: var(--gap); }
 .panel .actions { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
 .small { font-size: 12px; color: var(--muted); }
+
+.joint { display: inline-flex; align-items: center; gap: 6px; }
+.tag { font-size: 12px; color: var(--muted); }
+#helpBtn { font-weight: 700; min-width: 38px; }
+.help-body { overflow-y: auto; padding: 4px 16px 28px; }
+.help-body h3 { font-size: 15px; margin: 18px 0 6px; }
+.help-body ol { padding-left: 20px; margin: 0; }
+.help-body li { margin-bottom: 6px; }
+.help-body p { margin: 6px 0; }
+.help-body dl { margin: 0; }
+.help-body dt { font-weight: 600; margin-top: 8px; }
+.help-body dd { margin: 2px 0 0; color: var(--ink); }
+.c-sel { color: var(--accent); }
+.c-open { color: var(--open); }
+.c-gap { color: var(--gap); }
+.c-feed { color: var(--feed); }
+.sw { font-size: 12px; font-weight: 700; }

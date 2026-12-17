@@ -13,6 +13,7 @@
   <header class="bar">
     <h1>Unitrack Planner</h1>
     <div class="bar-actions">
+      <button id="helpBtn" title="How to use the planner" aria-label="Help">?</button>
       <button id="undo" title="Undo">Undo</button>
       <button id="menuBtn" aria-haspopup="true">Layouts</button>
       <button id="partsBtn" class="primary">Parts</button>
@@ -43,18 +44,68 @@
     <div id="partsBody"></div>
   </aside>
 
+  <aside id="help" class="panel" hidden>
+    <div class="panel-head">
+      <h2>How to use the planner</h2>
+      <button id="helpClose" aria-label="Close">✕</button>
+    </div>
+    <div class="help-body">
+      <h3>Building track</h3>
+      <ol>
+        <li>Tap a piece in the tray at the bottom. It joins on at the <b class="c-sel">blue dot</b>, and the blue dot moves to its far end, so you can keep tapping pieces to lay a line of track.</li>
+        <li>An <b class="c-open">orange dot</b> is an open end with nothing joined to it. Tap one to build from there instead.</li>
+        <li>Pieces snap together with Kato's real sizes, so a loop only closes if the pieces really fit. Ends that line up within 1.5 mm join by themselves.</li>
+        <li>If two ends nearly meet but don't, a <b class="c-gap">red dashed line</b> shows the gap in mm. Swap a straight for a shorter or longer one until it closes.</li>
+      </ol>
+
+      <h3>The buttons</h3>
+      <dl>
+        <dt>Left / Right</dt>
+        <dd>Which way the next curve or turnout bends. Press it straight after placing a curve or turnout to swap that piece round.</dd>
+        <dt>Flip</dt>
+        <dd>Joins the piece you just placed on by its other end. Use it to enter a turnout from its straight or curved end instead of its points: each press tries the next end.</dd>
+        <dt>Delete</dt>
+        <dd>Removes the selected piece. Tap a piece to select it.</dd>
+        <dt>Undo</dt>
+        <dd>Steps back one change.</dd>
+      </dl>
+
+      <h3>Joints: Normal, Gap and Feed</h3>
+      <p>Tap the joint where two pieces meet to select it (a blue ring). Then choose:</p>
+      <dl>
+        <dt>Normal</dt>
+        <dd>An ordinary joint. Power flows straight through to the next piece.</dd>
+        <dt>Gap <span class="sw c-gap">▮</span></dt>
+        <dd>Insulated joiners (Kato 24-816) instead of the metal ones, shown as a red bar. They cut the power at that point, which splits the track into separate electrical <b>blocks</b>. Blocks are what let your controller run each section on its own and stop trains at signals.</dd>
+        <dt>Feed <span class="sw c-feed">F</span></dt>
+        <dd>A terminal UniJoiner (Kato 24-818): a pair of joiners with wires, which carry power from your controller to the track. Every block needs at least one feed, or trains stop dead in it.</dd>
+      </dl>
+      <p>The Parts panel counts your blocks and warns about any without a feed. <b>Add a feed to every block</b> there puts one in each for you.</p>
+
+      <h3>Moving around</h3>
+      <p>Drag to pan. Pinch, or scroll with a mouse, to zoom. Parts → Fit to screen brings the whole layout back into view.</p>
+
+      <h3>Parts and saving</h3>
+      <p><b>Parts</b> shows the layout's size, whether it fits your board, and the Kato items and packets to buy, rounded up to whole packets. <b>Layouts</b> has examples and lets you download or open a layout file. Your layout also saves itself in this browser.</p>
+
+      <h3>Pieces in the planner</h3>
+      <p>Straights 248, 186, 124, 64 and 62 mm; the 62 mm feeder track; 45° curves R183, R282 and R315; 15° curves R315, R481 and R718; and the #6 electric turnout, left and right. Not yet included: other radii, #4 turnouts, crossings, double track, viaducts and slopes.</p>
+    </div>
+  </aside>
+
   <footer class="tray">
     <div class="tools">
-      <div class="seg" role="group" aria-label="Curve direction">
-        <button id="sideL" class="on">Left</button>
-        <button id="sideR">Right</button>
+      <div class="seg" role="group" aria-label="Which way curves and turnouts bend">
+        <button id="sideL" class="on" title="Curves and turnouts bend to the left">Left</button>
+        <button id="sideR" title="Curves and turnouts bend to the right">Right</button>
       </div>
-      <button id="flip" title="Attach the piece by its other end">Flip</button>
-      <span id="jointTools" hidden>
-        <span class="seg" role="group" aria-label="Joint">
-          <button data-joint="">Plain</button>
-          <button data-joint="ins">Gap</button>
-          <button data-joint="feed">Feed</button>
+      <button id="flip" title="Turn the piece you just placed round, so it joins on by its other end">Flip</button>
+      <span id="jointTools" class="joint" hidden>
+        <span class="tag">Joint</span>
+        <span class="seg" role="group" aria-label="Joint type">
+          <button data-joint="" title="An ordinary joint: power passes through">Normal</button>
+          <button data-joint="ins" title="Insulated joiners: power stops here, splitting the track into separate blocks">Gap</button>
+          <button data-joint="feed" title="A power feed: wires from your controller join the track here">Feed</button>
         </span>
       </span>
       <button id="del" class="danger" disabled>Delete</button>
