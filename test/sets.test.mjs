@@ -93,3 +93,13 @@ test("the inner-loop layout closes, in 7 fed blocks", () => {
   const b = bounds(L);
   assert.ok(b.w < 1700 && b.h < 700);
 });
+
+for (const name of ["dogbone117", "dogbone315"]) {
+  test(`${name} is one closed loop`, () => {
+    const L = PRESETS[name].build();
+    const c = connections(L);
+    assert.equal(c.open.length, 0);
+    assert.equal(c.gaps.length, 0);
+    assert.equal(c.joints.length, L.pieces.length); // a single loop has as many joints as pieces
+  });
+}
