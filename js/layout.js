@@ -529,7 +529,9 @@ export const PRESETS = {
     // with an S33 between, and one last R117 into the front track.
     // The two short straights read as S33 and S38 on the plan; they leave about 2 mm,
     // which the Unitrack joiners take up.
-    build(n = 4) {
+    // Photos from the video put the straight between the balloons at about 0.6-0.7 m:
+    // three 248 mm double-track pieces.
+    build(n = 3) {
       const L = newLayout();
       const first = attach(L, null, "DT248");
       let last = first;
@@ -540,7 +542,7 @@ export const PRESETS = {
       ]);
       end({ piece: first.id, end: 2 }, "L", "R"); // left balloon, from the back track
       end({ piece: last.id, end: 3 }, "R", "L"); // right balloon, the mirror image
-      L.board = { w: 1800, h: 300 };
+      L.board = { w: 1600, h: 300 };
       return L;
     },
   },
