@@ -436,6 +436,46 @@ export const PRESETS = {
       return L;
     },
   },
+  innerLoop: {
+    label: "Oval with an inner loop and crossovers",
+    // An outer R315 oval with a second track 33 mm inside it round the top, left and bottom
+    // (R282 at the left end). #4 points merge the inner track into the outer one before the
+    // right-hand curve, and #4 crossovers near the left let trains swap tracks.
+    // Each stretch between points is its own block, ready for signalling.
+    build(n = 3) {
+      const L = newLayout();
+      const c4 = (r) => rep({ type: r, side: "L" }, 4);
+      // bottom-left crossover: one turnout on each track, curved routes joined
+      const XA = attach(L, null, "T4", "L", 0);
+      const XB = attach(L, { piece: XA.id, end: 2 }, "T4", "L", 2);
+      // outer bottom, then the points where the inner track merges in
+      let at = chain(L, { piece: XA.id, end: 1 }, rep("S248", n)).at;
+      const M = attach(L, at, "T4", "R", 1);
+      // inner bottom: 2 mm longer than whole 248s, so a 186 and a 64 make up the last one
+      chain(L, { piece: XB.id, end: 0 }, [...rep("S248", n - 2), "S186", "S64"]);
+      attach(L, { piece: M.id, end: 2 }, "R481_15", "L", 0);
+      // right-hand curve and the top merge
+      at = chain(L, { piece: M.id, end: 0 }, c4("R315_45")).at;
+      const M2 = attach(L, at, "T4", "L", 0);
+      attach(L, { piece: M2.id, end: 2 }, "R481_15", "R", 0);
+      // outer top and the top-left crossover
+      at = chain(L, { piece: M2.id, end: 1 }, rep("S248", n)).at;
+      const XC = attach(L, at, "T4", "R", 1);
+      const XD = attach(L, { piece: XC.id, end: 2 }, "T4", "R", 2);
+      chain(L, { piece: XD.id, end: 0 }, [...rep("S248", n - 2), "S186", "S64"]);
+      // the two left-hand ends: R315 outside, R282 inside
+      chain(L, { piece: XC.id, end: 0 }, c4("R315_45"));
+      chain(L, { piece: XD.id, end: 1 }, ["S124", ...c4("R282_45"), "S124"]);
+      // blocks: gap every turnout's straight and curved ends, then feed each block
+      const conn = connections(L);
+      for (const j of conn.joints) {
+        for (const e of [j.a, j.b]) if (findPiece(L, e.piece).type === "T4" && e.end !== 0) L.joints[j.key] = "ins";
+      }
+      autoFeeds(L);
+      L.board = { w: 1800, h: 750 };
+      return L;
+    },
+  },
   oval315: {
     label: "Oval, R315 curves",
     build() {

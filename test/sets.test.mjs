@@ -81,3 +81,15 @@ test("auto-join from a chosen end", () => {
   assert.ok(!r.error);
   assert.equal(connections(L).open.length, 0);
 });
+
+test("the inner-loop layout closes, in 7 fed blocks", () => {
+  const L = PRESETS.innerLoop.build();
+  const c = connections(L);
+  assert.equal(c.open.length, 0);
+  assert.equal(c.gaps.length, 0);
+  const p = parts(L);
+  assert.equal(p["20-220"], 3);
+  assert.equal(p["20-221"], 3);
+  const b = bounds(L);
+  assert.ok(b.w < 1700 && b.h < 700);
+});
