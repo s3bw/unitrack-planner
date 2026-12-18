@@ -371,29 +371,6 @@ function oval682(L, curve) {
   chain(L, { piece: first.id, end: 1 }, [...M1_SIDE_A.slice(1), ...c4, ...M1_SIDE_B, ...c4]);
 }
 
-// A dog-bone: two parallel tracks 33 mm apart, with a balloon loop at each end.
-// At each end the back track swings out one way and the front track the other; the back
-// one runs 270° round the loop and back to meet the front one. `fill` is the straight on
-// each diagonal that centres the loop between the two tracks, so the ends meet exactly.
-function dogbone({ diverge, loop, fill, mid, board }) {
-  const L = newLayout();
-  // the front track has a feeder in the middle
-  const f0 = attach(L, null, "S248");
-  const front = chain(L, { piece: f0.id, end: 1 }, [...rep("S248", mid - 2), "S186", "F62"]);
-  const b0 = attach(L, null, "S248");
-  b0.y = 33;
-  const back = chain(L, { piece: b0.id, end: 1 }, rep("S248", mid - 1));
-  const C = (side, n) => rep({ type: loop, side }, n);
-  // left balloon
-  chain(L, { piece: b0.id, end: 0 }, [{ type: diverge, side: "R" }, ...fill, ...C("L", 6), ...fill]);
-  chain(L, { piece: f0.id, end: 0 }, [{ type: diverge, side: "L" }]);
-  // right balloon, the mirror image
-  chain(L, back.at, [{ type: diverge, side: "L" }, ...fill, ...C("R", 6), ...fill]);
-  chain(L, front.at, [{ type: diverge, side: "R" }]);
-  L.board = board;
-  return L;
-}
-
 export const PRESETS = {
   m1: {
     label: "Kato M1 basic oval (20-852, also in the starter sets)",
@@ -545,19 +522,6 @@ export const PRESETS = {
       L.board = { w: 1600, h: 300 };
       return L;
     },
-  },
-  dogbone117: {
-    label: "Dog-bone on R117 curves, for small trains",
-    // Two tracks 33 mm apart down the middle, each end swinging apart into a balloon loop.
-    // It's one continuous line with no points, like a squashed oval.
-    // R117 is Kato's tightest curve: Pocket Line or B-Train Shorty sized trains only.
-    build() { return dogbone({ diverge: "R117_45", loop: "R117_45", fill: ["S45"], mid: 4, board: { w: 1700, h: 300 } }); },
-  },
-  dogbone315: {
-    label: "Dog-bone for 20 m cars",
-    // The same shape with curves a full-size EMU can take: R315 where the tracks swing
-    // apart and R282 round the loops
-    build() { return dogbone({ diverge: "R315_45", loop: "R282_45", fill: ["S64", "S64"], mid: 3, board: { w: 2400, h: 650 } }); },
   },
   oval315: {
     label: "Oval, R315 curves",
