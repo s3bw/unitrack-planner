@@ -9,6 +9,13 @@ import { PIECES, shapeOf, routesOf } from "./catalog.js";
 import { connections, findPiece } from "./layout.js";
 
 export const CAR = { length: 130, gap: 3, width: 19 };
+// Train styles. "emu" is a 20 m Japanese commuter car at 1:150. "shorty" is a half-length
+// car the size of a Bandai B-Train Shorty (6 cm), for tight curves like R117.
+export const STYLES = {
+  emu: { ...CAR, label: "Train", short: "Train" },
+  shorty: { length: 60, gap: 3, width: 19, label: "Short train", short: "Short" },
+};
+export const carOf = (t) => STYLES[t.style] || STYLES.emu;
 export const MAX_CARS = 10;
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -95,9 +102,10 @@ export function trainCars(L, t, conn) {
   const path = trainPath(L, t, conn);
   if (!path) return [];
   const out = [];
+  const car = carOf(t);
   for (let i = 0; i < t.cars; i++) {
-    const s = i * (CAR.length + CAR.gap);
-    out.push({ front: path.at(s), back: path.at(s + CAR.length), mid: path.at(s + CAR.length / 2), lead: i === 0 });
+    const s = i * (car.length + car.gap);
+    out.push({ front: path.at(s), back: path.at(s + car.length), mid: path.at(s + car.length / 2), lead: i === 0 });
   }
   return out;
 }
@@ -122,10 +130,10 @@ export function nearestTrack(L, x, y, reach = Infinity) {
   return best;
 }
 
-export function addTrain(L, x, y, cars = 3) {
+export function addTrain(L, x, y, cars = 3, style = "emu") {
   const at = nearestTrack(L, x, y);
   if (!at) return null;
-  const t = { id: L.nextId++, kind: "train", piece: at.piece, route: at.route, u: at.u, dir: 1, cars };
+  const t = { id: L.nextId++, kind: "train", style, piece: at.piece, route: at.route, u: at.u, dir: 1, cars };
   L.scenery.push(t);
   return t;
 }
@@ -140,13 +148,14 @@ export function hitTrain(L, t, x, y, slack = 0) {
     const ax = c.front.x, ay = c.front.y, bx = c.back.x, by = c.back.y;
     const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
     const k = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
-    if (Math.hypot(x - (ax + k * dx), y - (ay + k * dy)) <= CAR.width / 2 + slack) return true;
+    if (Math.hypot(x - (ax + k * dx), y - (ay + k * dy)) <= carOf(t).width / 2 + slack) return true;
   }
   return false;
 }
 
 export function trainLength(t) {
-  return t.cars * CAR.length + (t.cars - 1) * CAR.gap;
+  const car = carOf(t);
+  return t.cars * car.length + (t.cars - 1) * car.gap;
 }
 
 export { PIECES };

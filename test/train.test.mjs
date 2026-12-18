@@ -57,3 +57,14 @@ test("a train runs along double track and round the video dog-bone's balloon", (
   // six cars are longer than the straight behind it, so the tail is round the balloon
   assert.ok(Math.min(...cars.map((c) => c.mid.y)) < -50);
 });
+
+test("the short train has half-length cars and fits the R117 balloons", () => {
+  const L = PRESETS.dogboneVideo.build();
+  const t = addTrain(L, 100, 33, 3, "shorty");
+  assert.equal(trainLength(t), 3 * 60 + 2 * 3);
+  const cars = trainCars(L, t, connections(L));
+  for (const c of cars) {
+    // on a curve the car's chord stays close to the track
+    assert.ok(nearestTrack(L, c.mid.x, c.mid.y).d < 8);
+  }
+});

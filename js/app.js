@@ -1,6 +1,6 @@
 import { PIECES, TIERS, shapeOf, hasSide, clampLen } from "./catalog.js";
 import { SCENERY, addScenery, removeScenery, findScenery, hitScenery, snapPlatform } from "./scenery.js";
-import { CAR, MAX_CARS, trainCars, nearestTrack, addTrain, moveTrain, hitTrain, trainLength } from "./train.js";
+import { CAR, MAX_CARS, carOf, STYLES, trainCars, nearestTrack, addTrain, moveTrain, hitTrain, trainLength } from "./train.js";
 import { autoJoin, describeSteps } from "./autojoin.js";
 import {
   newLayout, attach, removePiece, connections, blocks, partsList, bounds, trackLength,
@@ -15,7 +15,7 @@ const ctx = canvas.getContext("2d");
 
 const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "X124", "R315_45", "R315_15", "R282_45", "R348_45", "R183_45",
   "R481_15", "R718_15", "R117_45", "R249_15", "T6", "T4", "XP", "S45", "S38", "S33", "S29", "S60", "E62", "DT248"];
-const SCENE_PALETTE = ["train", "platform", "station", "shop", "tree"];
+const SCENE_PALETTE = ["train", "shorty", "platform", "station", "shop", "tree"];
 const isTrain = (it) => it.kind === "train";
 // hit test for any scenery item, the train included
 function hitItem(it, x, y, slack) {
@@ -236,7 +236,9 @@ function drawTrain(t, selected, alpha = 1) {
   const cars = trainCars(state.L, t, state.conn);
   const k = state.view.scale;
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  const L2 = CAR.length / 2, w2 = CAR.width / 2;
+  const car = carOf(t);
+  const short = t.style === "shorty";
+  const L2 = car.length / 2, w2 = car.width / 2;
   cars.forEach((c, i) => {
     const ang = Math.atan2(c.front.y - c.back.y, c.front.x - c.back.x);
     const mx = (c.front.x + c.back.x) / 2, my = (c.front.y + c.back.y) / 2;
@@ -247,14 +249,14 @@ function drawTrain(t, selected, alpha = 1) {
     ctx.rotate(ang);
     ctx.lineWidth = 1 / k;
     // body
-    ctx.fillStyle = dark ? "#e2463f" : "#cf2a27";
-    roundRect(-L2, -w2, CAR.length, CAR.width, 4);
+    ctx.fillStyle = short ? (dark ? "#2fb5a3" : "#179a88") : (dark ? "#e2463f" : "#cf2a27");
+    roundRect(-L2, -w2, car.length, car.width, 4);
     ctx.fill();
     // roof: a pale strip with vents
     ctx.fillStyle = dark ? "#c9c9c9" : "#ececec";
-    ctx.fillRect(-L2 + 12, -3.5, CAR.length - 24, 7);
+    ctx.fillRect(-L2 + 9, -3.5, car.length - 18, 7);
     ctx.fillStyle = dark ? "#8a8a8a" : "#a5a5a5";
-    for (let v = -L2 + 22; v < L2 - 20; v += 26) ctx.fillRect(v, -2.5, 9, 5);
+    for (let v = -L2 + 17; v < L2 - 15; v += 22) ctx.fillRect(v, -2.5, 8, 5);
     // a pantograph on the second car
     if (i === 1) {
       ctx.strokeStyle = "#444"; ctx.lineWidth = 1.2 / k + 0.6;
@@ -262,8 +264,8 @@ function drawTrain(t, selected, alpha = 1) {
     }
     // cabs: dark windscreens at the front of the first car and the back of the last
     ctx.fillStyle = "#1d2228";
-    if (i === 0) roundRect(L2 - 7, -w2 + 2, 5, CAR.width - 4, 2), ctx.fill();
-    if (i === cars.length - 1) roundRect(-L2 + 2, -w2 + 2, 5, CAR.width - 4, 2), ctx.fill();
+    if (i === 0) roundRect(L2 - 7, -w2 + 2, 5, car.width - 4, 2), ctx.fill();
+    if (i === cars.length - 1) roundRect(-L2 + 2, -w2 + 2, 5, car.width - 4, 2), ctx.fill();
     // headlights on the leading end
     if (i === 0) {
       ctx.fillStyle = "#ffe9a3";
@@ -271,7 +273,7 @@ function drawTrain(t, selected, alpha = 1) {
     }
     ctx.strokeStyle = selected ? css("--accent") : "rgba(0,0,0,0.45)";
     ctx.lineWidth = (selected ? 2.5 : 1) / k;
-    roundRect(-L2, -w2, CAR.length, CAR.width, 4);
+    roundRect(-L2, -w2, car.length, car.width, 4);
     ctx.stroke();
     ctx.restore();
   });
@@ -287,9 +289,10 @@ function roundRect(x, y, w, h, r) {
 
 // The piece being dragged in from the tray, where it would land
 function drawGhost(g) {
-  if (g.scenery && g.kind === "train") {
+  if (g.scenery && (g.kind === "train" || g.kind === "shorty")) {
     const at = nearestTrack(state.L, g.wx, g.wy, 80);
-    if (at) drawTrain({ kind: "train", piece: at.piece, route: at.route, u: at.u, dir: 1, cars: 2 }, false, 0.6);
+    const style = g.kind === "shorty" ? "shorty" : "emu";
+    if (at) drawTrain({ kind: "train", style, piece: at.piece, route: at.route, u: at.u, dir: 1, cars: style === "shorty" ? 3 : 2 }, false, 0.6);
     return;
   }
   if (g.scenery) {
@@ -527,6 +530,7 @@ function iconFor(type) {
 
 function sceneryIcon(kind) {
   const shapes = {
+    shorty: `<rect x="3" y="7" width="11" height="8" rx="2" fill="#179a88"/><rect x="16" y="7" width="11" height="8" rx="2" fill="#179a88"/><rect x="29" y="7" width="11" height="8" rx="2" fill="#179a88"/><rect x="5" y="9.5" width="7" height="3" fill="#ececec"/><rect x="18" y="9.5" width="7" height="3" fill="#ececec"/><rect x="31" y="9.5" width="7" height="3" fill="#ececec"/><rect x="36.5" y="8" width="2" height="6" fill="#1d2228"/>`,
     train: `<rect x="2" y="7" width="19" height="8" rx="2" fill="#cf2a27"/><rect x="23" y="7" width="19" height="8" rx="2" fill="#cf2a27"/><rect x="4.5" y="9.5" width="15" height="3" fill="#ececec"/><rect x="25.5" y="9.5" width="15" height="3" fill="#ececec"/><rect x="38" y="8" width="2" height="6" fill="#1d2228"/>`,
     tree: `<circle cx="22" cy="11" r="8" fill="#5c9a46"/><circle cx="20" cy="9" r="4" fill="#79b65f"/>`,
     shop: `<rect x="12" y="4" width="20" height="14" fill="#c0644b"/><path d="M12 4l7 7h6l7-7M12 18l7-7M32 18l-7-7" stroke="rgba(0,0,0,.35)" fill="none"/>`,
@@ -543,8 +547,12 @@ function buildPalette() {
     return `<button data-piece="${t}" title="${p.label} (${TIERS[p.tier].label.toLowerCase()})">${tier}${iconFor(t)}<span class="lbl">${p.short}</span><span class="grp">${p.group}</span></button>`;
   });
   const scene = SCENE_PALETTE.map((k) => {
-    const d = k === "train" ? { label: "Train", short: "Train", note: "A little red train, with 20 m cars at N gauge size" } : SCENERY[k];
-    return `<button data-scenery="${k}" title="${d.label}: ${d.note}">${sceneryIcon(k)}<span class="lbl">${d.short}</span><span class="grp">${k === "train" ? "Scale" : "Scenery"}</span></button>`;
+    const trains = {
+      train: { label: "Train", short: "Train", note: "A little red train, with 20 m cars at N gauge size" },
+      shorty: { label: "Short train", short: "Short", note: "Half-length cars, the size of B-Train Shorty, for tight curves" },
+    };
+    const d = trains[k] || SCENERY[k];
+    return `<button data-scenery="${k}" title="${d.label}: ${d.note}">${sceneryIcon(k)}<span class="lbl">${d.short}</span><span class="grp">${trains[k] ? "Scale" : "Scenery"}</span></button>`;
   });
   $("palette").innerHTML = track.join("") + `<span class="pal-sep" aria-hidden="true"></span>` + scene.join("");
   $("palette").onclick = (ev) => {
@@ -617,11 +625,12 @@ document.addEventListener("pointerup", trayUp);
 document.addEventListener("pointercancel", trayUp);
 
 function placeScenery(kind, x, y, dropped = false) {
-  if (kind === "train") {
+  if (kind === "train" || kind === "shorty") {
     const near = nearestTrack(state.L, x, y, dropped ? 80 : Infinity);
     if (!near) { hint(dropped ? "Drop the train onto some track" : "Lay some track first, then add the train"); render(); return; }
     snapshot();
-    const t = addTrain(state.L, x, y, 2);
+    const style = kind === "shorty" ? "shorty" : "emu";
+    const t = addTrain(state.L, x, y, style === "shorty" ? 3 : 2, style);
     state.sel = { kind: "scenery", id: t.id };
     state.last = null;
     changed();
@@ -834,7 +843,7 @@ canvas.addEventListener("wheel", (e) => {
 const clampScale = (s) => Math.min(6, Math.max(0.03, s));
 
 function trainHint(t) {
-  return `Train: ${t.cars} car${t.cars > 1 ? "s" : ""}, ${(trainLength(t) / 1000).toFixed(2)} m long`;
+  return `${carOf(t).label}: ${t.cars} car${t.cars > 1 ? "s" : ""}, ${(trainLength(t) / 1000).toFixed(2)} m long`;
 }
 
 function grabTarget(px, py) {
