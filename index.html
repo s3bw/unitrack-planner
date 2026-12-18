@@ -11,32 +11,33 @@
 </head>
 <body>
   <header class="bar">
-    <h1>Unitrack Planner</h1>
+    <h1 data-t>Unitrack Planner</h1>
     <div class="bar-actions">
-      <button id="helpBtn" title="How to use the planner" aria-label="Help">?</button>
-      <button id="undo" title="Undo">Undo</button>
-      <button id="menuBtn" aria-haspopup="true">Layouts</button>
-      <button id="partsBtn" class="primary">Parts</button>
+      <button id="langBtn" title="Show the planner in Japanese" lang="ja">日本語</button>
+      <button id="helpBtn" title="How to use the planner" aria-label="Help" data-t data-tt>?</button>
+      <button id="undo" title="Undo" data-t data-tt>Undo</button>
+      <button id="menuBtn" aria-haspopup="true" data-t>Layouts</button>
+      <button id="partsBtn" class="primary" data-t>Parts</button>
     </div>
     <div id="menu" class="menu" hidden>
-      <button data-act="new">New empty layout</button>
-      <div class="menu-label">Kato starter sets</div>
-      <button data-act="preset:m1">M1 basic oval (20-852, and the starter sets)</button>
-      <button data-act="preset:m2">M2 oval with passing siding (20-853; M1 + V1)</button>
-      <div class="menu-label">Kato variation sets, added to M1</div>
-      <button data-act="preset:v3">V3 yard with three sidings (20-862)</button>
-      <button data-act="preset:v4">V4 siding on #4 turnouts (20-863)</button>
-      <button data-act="preset:v5">V5 inner oval (20-864)</button>
-      <button data-act="preset:v6">V6 outer oval (20-865)</button>
-      <div class="menu-note">V1 is the passing siding in M2. V2 is a viaduct, and the planner doesn't do height yet.</div>
-      <div class="menu-label">Other examples</div>
-      <button data-act="preset:dogboneVideo">Desk dog-bone from Takanaka railway's video</button>
-      <button data-act="preset:innerLoop">Oval with an inner loop and crossovers</button>
-      <button data-act="preset:fourStations">Oval with 4 passing loops, in blocks</button>
-      <button data-act="preset:fourStations3">4 longer passing loops, for 4-car trains</button>
+      <button data-act="new" data-t>New empty layout</button>
+      <div class="menu-label" data-t>Kato starter sets</div>
+      <button data-act="preset:m1" data-t>M1 basic oval (20-852, and the starter sets)</button>
+      <button data-act="preset:m2" data-t>M2 oval with passing siding (20-853; M1 + V1)</button>
+      <div class="menu-label" data-t>Kato variation sets, added to M1</div>
+      <button data-act="preset:v3" data-t>V3 yard with three sidings (20-862)</button>
+      <button data-act="preset:v4" data-t>V4 siding on #4 turnouts (20-863)</button>
+      <button data-act="preset:v5" data-t>V5 inner oval (20-864)</button>
+      <button data-act="preset:v6" data-t>V6 outer oval (20-865)</button>
+      <div class="menu-note" data-t>V1 is the passing siding in M2. V2 is a viaduct, and the planner doesn't do height yet.</div>
+      <div class="menu-label" data-t>Other examples</div>
+      <button data-act="preset:dogboneVideo" data-t>Desk dog-bone from Takanaka railway's video</button>
+      <button data-act="preset:innerLoop" data-t>Oval with an inner loop and crossovers</button>
+      <button data-act="preset:fourStations" data-t>Oval with 4 passing loops, in blocks</button>
+      <button data-act="preset:fourStations3" data-t>4 longer passing loops, for 4-car trains</button>
       <hr>
-      <button data-act="export">Download layout file</button>
-      <button data-act="import">Open layout file…</button>
+      <button data-act="export" data-t>Download layout file</button>
+      <button data-act="import" data-t>Open layout file…</button>
       <input id="fileIn" type="file" accept=".json,application/json" hidden>
     </div>
   </header>
@@ -49,18 +50,18 @@
 
   <aside id="parts" class="panel" hidden>
     <div class="panel-head">
-      <h2>Parts list</h2>
-      <button id="partsClose" aria-label="Close">✕</button>
+      <h2 data-t>Parts list</h2>
+      <button id="partsClose" aria-label="Close" data-t data-tt>✕</button>
     </div>
     <div id="partsBody"></div>
   </aside>
 
   <aside id="help" class="panel" hidden>
     <div class="panel-head">
-      <h2>How to use the planner</h2>
-      <button id="helpClose" aria-label="Close">✕</button>
+      <h2 data-t>How to use the planner</h2>
+      <button id="helpClose" aria-label="Close" data-t data-tt>✕</button>
     </div>
-    <div class="help-body">
+    <div class="help-body" data-lang="en">
       <h3>Building track</h3>
       <ol>
         <li>Tap a piece in the tray at the bottom. It joins on at the <b class="c-sel">blue dot</b>, and the blue dot moves to its far end, so you can keep tapping pieces to lay a line of track.</li>
@@ -117,38 +118,95 @@
       <h3>Pieces in the planner</h3>
       <p>Straights 248, 186, 124, 64 and 62 mm; the 78–108 mm expansion track; the 60 mm cut straight that comes with #4 turnouts; the 62 mm feeder track; the road crossing; the 62 mm buffer stop; 45° curves R117, R183, R282, R315 and R348; 29, 33, 38 and 45.5 mm short straights; 248 mm double track; R249 15° curves; 15° curves R315, R481 and R718; and the #4 and #6 electric turnouts, left and right. Not yet included: other radii, crossings, double track, viaducts and slopes.</p>
     </div>
+  <div class="help-body" data-lang="ja" hidden>
+      <h3>線路の敷き方</h3>
+      <ol>
+        <li>下のトレイの線路をタップします。<b class="c-sel">青い点</b>につながり、青い点はその先端に移るので、続けてタップすると線路が延びていきます。</li>
+        <li><b class="c-open">オレンジの点</b>は何もつながっていない端です。タップするとそこから敷けます。</li>
+        <li>トレイから線路を上にドラッグしてボードに置くこともできます。オレンジの点の上で離すとそこにつながり、それ以外の場所では単独で置かれます。</li>
+        <li>線路を動かすには、タップして選んでからドラッグします。つながった線路も一緒に動きます。端を別の端の近くで離すと、くっつきます。</li>
+        <li>線路は KATO の実寸でつながるので、本当に合う組み合わせでないとエンドレスは閉じません。1.5mm 以内の端は自動でつながります。2.5mm までのずれもジョイナーの遊びでつながり、小さな黄色の点で示します。</li>
+        <li>端が近いのにつながらないときは、<b class="c-gap">赤い点線</b>がすき間を mm で示します。直線を長いものや短いものに替えるか、<b>つなぐ</b>を使ってください。</li>
+      </ol>
+
+      <h3>ボタン</h3>
+      <dl>
+        <dt>左 / 右</dt>
+        <dd>次の曲線やポイントを曲げる向き。曲線やポイントを置いた直後に押すと、その線路の向きを入れ替えます。</dd>
+        <dt>反転</dt>
+        <dd>置いたばかりの線路を、反対側の端でつなぎ直します。ポイントを分岐側から入るように置くときに使います。押すたびに次の端に替わります。</dd>
+        <dt>回転</dt>
+        <dd>線路や情景を選んでいるときに出ます。1回押すごとに15°回します。線路の場合は、つながった線路全体が回ります。</dd>
+        <dt>長さ</dt>
+        <dd>伸縮線路を選んでいるときに出ます。78〜108mm の間で調整できます。伸縮線路をその範囲内の端に向けて置くと、自動でちょうどの長さに伸びます。</dd>
+        <dt>つなぐ</dt>
+        <dd>2つの端の間を線路で埋めます。端を選んでいるときは、その端といちばん近い端をつなぎます。選んでいないときは、いちばん近い2つの端をつなぎます。手に入りやすい安い線路を優先し、入手しにくいものは避けます。他の線路との重なりは見ないので、新しい線路が交差していないか確認してください。「元に戻す」で取り消せます。62mm より短いすき間は埋められないので、先に隣の線路を外してください。</dd>
+        <dt>削除</dt>
+        <dd>選んだ線路、または選んだ端の線路を外します。線路か端をタップして選びます。</dd>
+        <dt>元に戻す</dt>
+        <dd>ひとつ前の状態に戻します。</dd>
+      </dl>
+
+      <h3>継ぎ目：通常・絶縁・給電</h3>
+      <p>線路と線路の継ぎ目をタップすると選べます（青い輪）。それから次を選びます。</p>
+      <dl>
+        <dt>通常</dt>
+        <dd>普通の継ぎ目です。電気はそのまま次の線路に流れます。</dd>
+        <dt>絶縁 <span class="sw c-gap">▮</span></dt>
+        <dd>金属のジョイナーの代わりに絶縁ユニジョイナー（KATO 24-816）を使い、赤い線で示します。ここで電気が切れ、線路が別々の<b>区間</b>に分かれます。区間ごとに電気を入れたり切ったりすることで、列車を個別に走らせたり、信号で止めたりできます。</dd>
+        <dt>給電 <span class="sw c-feed">F</span></dt>
+        <dd>ターミナルユニジョイナー（KATO 24-818）：配線付きのジョイナーで、コントローラーから線路に電気を送ります。どの区間にも給電が1か所は必要で、ないと列車がそこで止まってしまいます。</dd>
+      </dl>
+      <p>部品パネルで区間の数を数え、給電のない区間があれば知らせます。そこの<b>すべての区間に給電を追加</b>で自動的に追加できます。</p>
+
+      <h3>電車</h3>
+      <p>トレイの情景のところには、大きさの目安になる電車が2種類あります。<b>電車</b>は赤い電車で、車両はNゲージの20m級通勤電車と同じ1両133mm（連結器含む）です。線路に置くと曲線に沿って並びます。選ぶと<b>＋</b>と<b>−</b>で車両を増減（最大10両）、ドラッグで線路に沿って移動、<b>向きを変える</b>で反対向きにできます。ポイントでは直線側を通ります。待避線のポイント間やホームに編成が収まるかの確認に使えます。</p>
+      <p><b>ショート</b>は緑の電車で、バンダイの Bトレインショーティーと同じ 60mm の短い車両です。こうした小型車両や KATO のポケットラインなら、机上ドッグボーンのような R117 の急曲線も走れます。</p>
+
+      <h3>情景</h3>
+      <p>電車の後ろには、上から見たホーム・駅舎・商店・木の見本があり、だいたいNゲージの大きさです。レイアウトにどれくらい余裕があるかを見るのに使えます。タップすると画面の中央に、ドラッグすると好きな場所に置けます。ホームを線路の横に置くと自動で線路に沿って並び、行き違い線の2本の線路の間なら島式ホームとして収まります。選ぶとドラッグ・回転・削除ができます。情景は部品リストには入りません。</p>
+
+      <h3>画面の操作</h3>
+      <p>何もないところをドラッグすると移動、ピンチかマウスのスクロールで拡大縮小します。部品 → 全体を表示 で、レイアウト全体が見えるように戻ります。</p>
+
+      <h3>部品と保存</h3>
+      <p><b>部品</b>では、レイアウトの大きさ、ボードに収まるか、買う KATO 製品と袋数（袋単位に切り上げ）を、イギリスでのおおよその価格つきで表示します。各品には入手のしやすさの印があります：<b>定番</b>は多くの取扱店にあるもの、<b class="c-less">取扱店少なめ</b>は置いている店が少ないもの、<b class="c-set">セット専用</b>はセットや他の部品の箱にしか入っていないものです。トレイの線路にも同じ色の点が付きます。価格は 2025〜26 年のイギリスの販売店のもので、変わることがあります。価格が見つからないものは「–」になり、合計に入りません。<b>レイアウト</b>には KATO の M1・M2 セット（M1 の線路はスターターセットに入っているもの）や他の例があり、レイアウトファイルの保存と読み込みもできます。レイアウトはこのブラウザにも自動で保存されます。</p>
+
+      <h3>使える線路</h3>
+      <p>直線 248・186・124・64・62mm、伸縮線路 78〜108mm、#4 ポイント付属の 60mm カット直線、フィーダー線路 62mm、踏切線路、車止め線路 62mm、45°曲線 R117・R183・R282・R315・R348、短い直線 29・33・38・45.5mm、複線直線 248mm、R249 15°曲線、15°曲線 R315・R481・R718、#4 と #6 の電動ポイント（左・右）。まだ使えないもの：その他の半径、クロッシング、高架、勾配。</p>
+    </div>
   </aside>
 
   <footer class="tray">
     <div class="tools">
-      <div class="seg" role="group" aria-label="Which way curves and turnouts bend">
-        <button id="sideL" class="on" title="Curves and turnouts bend to the left">Left</button>
-        <button id="sideR" title="Curves and turnouts bend to the right">Right</button>
+      <div class="seg" role="group" aria-label="Which way curves and turnouts bend" data-tt>
+        <button id="sideL" class="on" title="Curves and turnouts bend to the left" data-t data-tt>Left</button>
+        <button id="sideR" title="Curves and turnouts bend to the right" data-t data-tt>Right</button>
       </div>
-      <button id="flip" title="Turn the piece you just placed round, so it joins on by its other end">Flip</button>
+      <button id="flip" title="Turn the piece you just placed round, so it joins on by its other end" data-t data-tt>Flip</button>
       <span id="jointTools" class="joint" hidden>
-        <span class="tag">Joint</span>
-        <span class="seg" role="group" aria-label="Joint type">
-          <button data-joint="" title="An ordinary joint: power passes through">Normal</button>
-          <button data-joint="ins" title="Insulated joiners: power stops here, splitting the track into separate blocks">Gap</button>
-          <button data-joint="feed" title="A power feed: wires from your controller join the track here">Feed</button>
+        <span class="tag" data-t>Joint</span>
+        <span class="seg" role="group" aria-label="Joint type" data-tt>
+          <button data-joint="" title="An ordinary joint: power passes through" data-t data-tt>Normal</button>
+          <button data-joint="ins" title="Insulated joiners: power stops here, splitting the track into separate blocks" data-t data-tt>Gap</button>
+          <button data-joint="feed" title="A power feed: wires from your controller join the track here" data-t data-tt>Feed</button>
         </span>
       </span>
-      <button id="rotate" title="Turn the selected scenery, or the selected track and everything joined to it, by 15°" hidden>Rotate</button>
+      <button id="rotate" title="Turn the selected scenery, or the selected track and everything joined to it, by 15°" hidden data-t data-tt>Rotate</button>
       <span id="carTools" class="joint" hidden>
-        <span class="seg" role="group" aria-label="Cars in the train">
-          <button id="carLess" title="One car fewer" aria-label="One car fewer">−</button>
-          <button id="carMore" title="One car more" aria-label="One car more">+</button>
+        <span class="seg" role="group" aria-label="Cars in the train" data-tt>
+          <button id="carLess" title="One car fewer" aria-label="One car fewer" data-t data-tt>−</button>
+          <button id="carMore" title="One car more" aria-label="One car more" data-t data-tt>+</button>
         </span>
         <output id="carCount"></output>
       </span>
       <span id="lenTools" class="joint" hidden>
-        <span class="tag">Length</span>
-        <input id="lenIn" type="range" min="78" max="108" step="0.5" aria-label="Expansion track length in mm">
+        <span class="tag" data-t>Length</span>
+        <input id="lenIn" type="range" min="78" max="108" step="0.5" aria-label="Expansion track length in mm" data-tt>
         <output id="lenOut"></output>
       </span>
-      <button id="join" title="Fill the space between two open ends with track">Join</button>
-      <button id="del" class="danger" disabled>Delete</button>
+      <button id="join" title="Fill the space between two open ends with track" data-t data-tt>Join</button>
+      <button id="del" class="danger" disabled data-t>Delete</button>
     </div>
     <div id="palette" class="palette"></div>
   </footer>

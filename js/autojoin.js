@@ -2,6 +2,7 @@
 // A best-first search over chains of everyday pieces, cheapest first, where a piece's
 // cost is its price share weighted by how hard it is to buy (see planCost).
 import { PIECES, shapeOf, planCost } from "./catalog.js";
+import { _ } from "./i18n.js";
 import { connections, findPiece, chain, norm, JOIN_TOL, ANGLE_TOL } from "./layout.js";
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -161,7 +162,7 @@ export function describeSteps(steps) {
   const counts = new Map();
   for (const s of steps) {
     const p = PIECES[s.type];
-    const name = s.len !== undefined ? `expansion track at ${Math.round(s.len)} mm` : p.short + (p.group === "Curve" ? " " + s.side : "");
+    const name = s.len !== undefined ? _("expansion track at {n} mm", { n: Math.round(s.len) }) : p.short + (p.group === "Curve" ? " " + s.side : "");
     counts.set(name, (counts.get(name) || 0) + 1);
   }
   return [...counts].map(([n, c]) => (c > 1 ? c + " × " : "") + n).join(", ");

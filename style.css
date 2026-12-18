@@ -268,3 +268,8 @@ table.parts tfoot td { font-weight: 600; border-top: 2px solid var(--line); padd
 #carTools .seg button { min-width: 38px; font-size: 18px; line-height: 1; }
 #carCount { font-size: 12px; min-width: 44px; }
 .tools [hidden] { display: none !important; }
+/* Japanese text can break between any two characters, so keep short labels on one line */
+.bar-actions button, .tools button, .tools .tag, table.parts th, table.parts td.n, table.parts .note { white-space: nowrap; }
+.bar-actions { flex-wrap: nowrap; }
+#langBtn { padding-left: 8px; padding-right: 8px; }
+@media (max-width: 480px) { .bar-actions button { padding-left: 9px; padding-right: 9px; } }

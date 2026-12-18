@@ -1,4 +1,5 @@
 import { PIECES, TIERS, shapeOf, hasSide, clampLen } from "./catalog.js";
+import { _, _n, getLang, setLang, translateDom } from "./i18n.js";
 import { SCENERY, addScenery, removeScenery, findScenery, hitScenery, snapPlatform } from "./scenery.js";
 import { CAR, MAX_CARS, carOf, STYLES, trainCars, nearestTrack, addTrain, moveTrain, hitTrain, trainLength } from "./train.js";
 import { autoJoin, describeSteps } from "./autojoin.js";
@@ -149,7 +150,7 @@ function render() {
     ctx.setLineDash([]);
     ctx.fillStyle = css("--gap");
     ctx.font = "600 12px system-ui";
-    ctx.fillText(`${g.d.toFixed(1)} mm gap${g.turn > 1 ? `, ${g.turn.toFixed(0)}° out` : ""}`,
+    ctx.fillText(g.turn > 1 ? _("{d} mm gap, {t}° out", { d: g.d.toFixed(1), t: g.turn.toFixed(0) }) : _("{d} mm gap", { d: g.d.toFixed(1) }),
       sx((g.a.x + g.b.x) / 2) + 8, sy((g.a.y + g.b.y) / 2) - 8);
   }
   // open ends
@@ -162,7 +163,7 @@ function render() {
     ctx.fillStyle = css("--muted");
     ctx.font = "15px system-ui";
     ctx.textAlign = "center";
-    ctx.fillText("Tap a piece below, or drag it up here", W / 2, H / 2);
+    ctx.fillText(_("Tap a piece below, or drag it up here"), W / 2, H / 2);
     ctx.textAlign = "start";
   }
   renderStatus(conn);
@@ -225,7 +226,7 @@ function drawScenery(item, selected, alpha = 1) {
     ctx.globalAlpha = 0.65;
     ctx.font = "11px system-ui";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(d.short, sx(item.x), sy(item.y));
+    ctx.fillText(_(d.short), sx(item.x), sy(item.y));
     ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
     ctx.globalAlpha = 1;
   }
@@ -353,7 +354,7 @@ function drawBoard() {
   ctx.setLineDash([]);
   ctx.fillStyle = css("--muted");
   ctx.font = "12px system-ui";
-  ctx.fillText(`Board ${w} × ${h} mm`, sx(x0) + 4, sy(y0 + h) - 6);
+  ctx.fillText(_("Board {w} × {h} mm", { w, h }), sx(x0) + 4, sy(y0 + h) - 6);
 }
 
 function strokeLine(pts) {
@@ -429,14 +430,15 @@ function renderStatus(conn) {
   const b = bounds(state.L);
   const bl = blocks(state.L, conn);
   const parts = [];
-  parts.push(`<b>${state.L.pieces.length}</b> pieces`);
+  const np = state.L.pieces.length;
+  parts.push(_(np === 1 ? "{n} piece" : "{n} pieces", { n: `<b>${np}</b>` }));
   if (b) parts.push(`${(b.w / 1000).toFixed(2)} × ${(b.h / 1000).toFixed(2)} m`);
-  if (conn.joints.some((j) => state.L.joints[j.key] === "ins")) parts.push(`${bl.length} blocks`);
-  if (conn.open.length) parts.push(`${conn.open.length} open ends`);
-  if (state.L.scenery.length) parts.push(`${state.L.scenery.length} scenery`);
+  if (conn.joints.some((j) => state.L.joints[j.key] === "ins")) parts.push(_n(bl.length, "{n} block", "{n} blocks"));
+  if (conn.open.length) parts.push(_n(conn.open.length, "{n} open end", "{n} open ends"));
+  if (state.L.scenery.length) parts.push(_("{n} scenery", { n: state.L.scenery.length }));
   const play = conn.joints.filter((j) => j.play);
-  if (play.length) parts.push(`${play.length} joint${play.length > 1 ? "s" : ""} with play`);
-  if (conn.gaps.length) parts.push(`<span class="warn">${conn.gaps.length} gap${conn.gaps.length > 1 ? "s" : ""}</span>`);
+  if (play.length) parts.push(_n(play.length, "{n} joint with play", "{n} joints with play"));
+  if (conn.gaps.length) parts.push(`<span class="warn">${_n(conn.gaps.length, "{n} gap", "{n} gaps")}</span>`);
   $("status").innerHTML = parts.join(" · ");
 }
 
@@ -456,40 +458,40 @@ function renderParts() {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   $("partsBody").innerHTML = `
     <dl class="facts">
-      <dt>Size</dt><dd>${b ? `${Math.round(b.w)} × ${Math.round(b.h)} mm` : "–"}</dd>
-      <dt>Track</dt><dd>${(trackLength(L) / 1000).toFixed(2)} m</dd>
-      ${hasGaps ? `<dt>Blocks</dt><dd>${bl.length}${unfed ? ` <span class="bad">(${unfed} without a feed)</span>` : ` <span class="ok">all fed</span>`}</dd>` : ""}
-      <dt>Open ends</dt><dd>${conn.open.length || "none"}</dd>
-      ${conn.joints.some((j) => j.play) ? `<dt>Play</dt><dd>${conn.joints.filter((j) => j.play).map((j) => j.d.toFixed(1) + " mm").join(", ")} <span class="note">ends this close still join; the joiners take up the difference</span></dd>` : ""}
-      ${conn.gaps.length ? `<dt>Gaps</dt><dd class="bad">${conn.gaps.map((g) => g.d.toFixed(1) + " mm").join(", ")}</dd>` : ""}
+      <dt>${_("Size")}</dt><dd>${b ? `${Math.round(b.w)} × ${Math.round(b.h)} mm` : "–"}</dd>
+      <dt>${_("Track")}</dt><dd>${(trackLength(L) / 1000).toFixed(2)} m</dd>
+      ${hasGaps ? `<dt>${_("Blocks")}</dt><dd>${bl.length}${unfed ? ` <span class="bad">${_("({n} without a feed)", { n: unfed })}</span>` : ` <span class="ok">${_("all fed")}</span>`}</dd>` : ""}
+      <dt>${_("Open ends")}</dt><dd>${conn.open.length || _("none")}</dd>
+      ${conn.joints.some((j) => j.play) ? `<dt>${_("Play")}</dt><dd>${conn.joints.filter((j) => j.play).map((j) => j.d.toFixed(1) + " mm").join(", ")} <span class="note">${_("ends this close still join; the joiners take up the difference")}</span></dd>` : ""}
+      ${conn.gaps.length ? `<dt>${_("Gaps")}</dt><dd class="bad">${conn.gaps.map((g) => g.d.toFixed(1) + " mm").join(", ")}</dd>` : ""}
     </dl>
     <div class="board">
-      <span>Board</span>
-      <input id="boardW" type="number" inputmode="numeric" value="${L.board.w}" aria-label="Board length in mm"> ×
-      <input id="boardH" type="number" inputmode="numeric" value="${L.board.h}" aria-label="Board width in mm"> mm
-      ${b ? (fits ? `<span class="ok">fits</span>` : fitsTurned ? `<span class="ok">fits turned round</span>` : `<span class="bad">doesn't fit</span>`) : ""}
+      <span>${_("Board")}</span>
+      <input id="boardW" type="number" inputmode="numeric" value="${L.board.w}" aria-label="${_("Board length in mm")}"> ×
+      <input id="boardH" type="number" inputmode="numeric" value="${L.board.h}" aria-label="${_("Board width in mm")}"> mm
+      ${b ? (fits ? `<span class="ok">${_("fits")}</span>` : fitsTurned ? `<span class="ok">${_("fits turned round")}</span>` : `<span class="bad">${_("doesn't fit")}</span>`) : ""}
     </div>
     <table class="parts">
-      <thead><tr><th>Item</th><th>Kato no.</th><th class="n">Pieces</th><th class="n">Packets</th><th class="n">Price</th></tr></thead>
+      <thead><tr><th>${_("Item")}</th><th>${_("Kato no.")}</th><th class="n">${_("Pieces")}</th><th class="n">${_("Packets")}</th><th class="n">${_("Price")}</th></tr></thead>
       <tbody>
         ${rows.map((r) => `<tr>
-          <td>${esc(r.label)}${r.tier && r.tier !== "common" ? ` <span class="tier t-${r.tier}">${TIERS[r.tier].label}</span>` : ""}${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}</td>
+          <td>${esc(r.label)}${r.tier && r.tier !== "common" ? ` <span class="tier t-${r.tier}">${_(TIERS[r.tier].label)}</span>` : ""}${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}</td>
           <td>${r.part || "–"}</td>
           <td class="n">${r.count}</td>
-          <td class="n">${r.packs}${r.pack > 1 ? `<div class="note">of ${r.pack}</div>` : ""}</td>
+          <td class="n">${r.packs}${r.pack > 1 ? `<div class="note">${_("of {n}", { n: r.pack })}</div>` : ""}</td>
           <td class="n">${r.cost != null ? (r.estimated ? "~" : "") + money(r.cost) : "–"}</td>
-        </tr>`).join("") || `<tr><td colspan="5" class="small">No track yet.</td></tr>`}
+        </tr>`).join("") || `<tr><td colspan="5" class="small">${_("No track yet.")}</td></tr>`}
       </tbody>
-      ${rows.length ? `<tfoot><tr><td colspan="4">Estimated total${cost.unpriced.length ? `<div class="note">Leaves out ${cost.unpriced.length} item${cost.unpriced.length > 1 ? "s" : ""} with no price: ${cost.unpriced.map((r) => esc(r.label)).join(", ")}</div>` : ""}</td><td class="n">${cost.estimated.length ? "~" : ""}${money(cost.total)}</td></tr></tfoot>` : ""}
-    ${cost.estimated.length ? `<p class="small">~ marks a guess from similar Kato packs, where we haven't found a UK price: ${cost.estimated.map((r) => esc(r.label)).join(", ")}.</p>` : ""}
+      ${rows.length ? `<tfoot><tr><td colspan="4">${_("Estimated total")}${cost.unpriced.length ? `<div class="note">${_n(cost.unpriced.length, "Leaves out {n} item with no price: {list}", "Leaves out {n} items with no price: {list}", { list: cost.unpriced.map((r) => esc(r.label)).join(", ") })}</div>` : ""}</td><td class="n">${cost.estimated.length ? "~" : ""}${money(cost.total)}</td></tr></tfoot>` : ""}
+    ${cost.estimated.length ? `<p class="small">${_("~ marks a guess from similar Kato packs, where we haven't found a UK price: {list}.", { list: cost.estimated.map((r) => esc(r.label)).join(", ") })}</p>` : ""}
     </table>
-    ${cost.hard.length ? `<p class="small warnbox">Harder to buy: ${cost.hard.map((r) => `${esc(r.label)} (${TIERS[r.tier].label.toLowerCase()})`).join(", ")}. ${cost.hard.some((r) => r.tier === "set") ? "Set-only pieces mean buying the set they come in, or hunting for spares second-hand. " : ""}Swapping to common pieces usually costs less.</p>` : ""}
-    ${L.scenery.length ? `<p class="small">Scenery mock-ups (${L.scenery.length}) are only for planning space, so they aren't in the list.</p>` : ""}
-    <p class="small">Packets are rounded up, and prices are for whole packets, from UK shops including VAT. Kato's V1 passing siding set (20-860) contains two #6 turnouts, two R718 15° curves and straights, so it can cover a passing loop.</p>
+    ${cost.hard.length ? `<p class="small warnbox">${_("Harder to buy: {list}.", { list: cost.hard.map((r) => `${esc(r.label)} (${_(TIERS[r.tier].label).toLowerCase()})`).join(", ") })} ${cost.hard.some((r) => r.tier === "set") ? _("Set-only pieces mean buying the set they come in, or hunting for spares second-hand. ") : ""}${_("Swapping to common pieces usually costs less.")}</p>` : ""}
+    ${L.scenery.length ? `<p class="small">${_("Scenery mock-ups ({n}) are only for planning space, so they aren't in the list.", { n: L.scenery.length })}</p>` : ""}
+    <p class="small">${_("Packets are rounded up, and prices are for whole packets, from UK shops including VAT. Kato's V1 passing siding set (20-860) contains two #6 turnouts, two R718 15° curves and straights, so it can cover a passing loop.")}</p>
     <div class="actions">
-      ${hasGaps && unfed ? `<button id="feedBtn">Add a feed to every block</button>` : ""}
-      <button id="copyParts">Copy list</button>
-      <button id="fitBtn">Fit to screen</button>
+      ${hasGaps && unfed ? `<button id="feedBtn">${_("Add a feed to every block")}</button>` : ""}
+      <button id="copyParts">${_("Copy list")}</button>
+      <button id="fitBtn">${_("Fit to screen")}</button>
     </div>`;
   const setBoard = () => {
     const w = Number($("boardW").value), h = Number($("boardH").value);
@@ -498,10 +500,10 @@ function renderParts() {
   $("boardW").onchange = setBoard;
   $("boardH").onchange = setBoard;
   $("fitBtn").onclick = () => { fit(); render(); };
-  if ($("feedBtn")) $("feedBtn").onclick = () => { snapshot(); hint(`Added ${autoFeeds(L, conn)} feeds`); changed(); };
+  if ($("feedBtn")) $("feedBtn").onclick = () => { snapshot(); hint(_("Added {n} feeds", { n: autoFeeds(L, conn) })); changed(); };
   $("copyParts").onclick = async () => {
-    const text = rows.map((r) => `${r.packs} × ${r.part || ""} ${r.label}${r.pack > 1 ? ` (packs of ${r.pack}, ${r.count} pieces)` : ""}`).join("\n");
-    try { await navigator.clipboard.writeText(text); hint("Parts list copied"); } catch { hint("Couldn't copy here"); }
+    const text = rows.map((r) => `${r.packs} × ${r.part || ""} ${r.label}${r.pack > 1 ? _(" (packs of {pack}, {count} pieces)", { pack: r.pack, count: r.count }) : ""}`).join("\n");
+    try { await navigator.clipboard.writeText(text); hint(_("Parts list copied")); } catch { hint(_("Couldn't copy here")); }
   };
 }
 
@@ -541,10 +543,11 @@ function sceneryIcon(kind) {
 }
 
 function buildPalette() {
-  const track = PALETTE.map((t) => {
-    const p = PIECES[t];
-    const tier = p.tier !== "common" ? `<span class="dot t-${p.tier}" title="${TIERS[p.tier].label}"></span>` : "";
-    return `<button data-piece="${t}" title="${p.label} (${TIERS[p.tier].label.toLowerCase()})">${tier}${iconFor(t)}<span class="lbl">${p.short}</span><span class="grp">${p.group}</span></button>`;
+  const track = PALETTE.map((type) => {
+    const p = PIECES[type];
+    const tl = _(TIERS[p.tier].label);
+    const tier = p.tier !== "common" ? `<span class="dot t-${p.tier}" title="${tl}"></span>` : "";
+    return `<button data-piece="${type}" title="${_(p.label)} (${tl.toLowerCase()})">${tier}${iconFor(type)}<span class="lbl">${p.short}</span><span class="grp">${_(p.group)}</span></button>`;
   });
   const scene = SCENE_PALETTE.map((k) => {
     const trains = {
@@ -552,7 +555,7 @@ function buildPalette() {
       shorty: { label: "Short train", short: "Short", note: "Half-length cars, the size of B-Train Shorty, for tight curves" },
     };
     const d = trains[k] || SCENERY[k];
-    return `<button data-scenery="${k}" title="${d.label}: ${d.note}">${sceneryIcon(k)}<span class="lbl">${d.short}</span><span class="grp">${trains[k] ? "Scale" : "Scenery"}</span></button>`;
+    return `<button data-scenery="${k}" title="${_(d.label)}: ${_(d.note)}">${sceneryIcon(k)}<span class="lbl">${_(d.short)}</span><span class="grp">${_(trains[k] ? "Scale" : "Scenery")}</span></button>`;
   });
   $("palette").innerHTML = track.join("") + `<span class="pal-sep" aria-hidden="true"></span>` + scene.join("");
   $("palette").onclick = (ev) => {
@@ -561,7 +564,7 @@ function buildPalette() {
     if (b?.dataset.piece) place(b.dataset.piece);
     else if (b?.dataset.scenery) placeScenery(b.dataset.scenery, state.view.cx, state.view.cy);
   };
-  $("palette").addEventListener("pointerdown", trayDown);
+  if (!buildPalette.wired) { $("palette").addEventListener("pointerdown", trayDown); buildPalette.wired = true; }
 }
 
 // ---- dragging pieces up from the tray --------------------------------------------
@@ -618,8 +621,8 @@ const trayUp = (e) => {
   state.last = { id: inst.id, type: g.type, at: g.at, via: 0, out, side: state.side, len: inst.len };
   state.sel = { kind: "end", piece: inst.id, end: out };
   changed();
-  if (PIECES[g.type].adjustable) hint(`Expansion track set to ${Math.round(inst.len)} mm`);
-  else if (!g.at) hint("Placed loose. Tap it, then drag to move it or Rotate to turn it");
+  if (PIECES[g.type].adjustable) hint(_("Expansion track set to {n} mm", { n: Math.round(inst.len) }));
+  else if (!g.at) hint(_("Placed loose. Tap it, then drag to move it or Rotate to turn it"));
 };
 document.addEventListener("pointerup", trayUp);
 document.addEventListener("pointercancel", trayUp);
@@ -627,14 +630,14 @@ document.addEventListener("pointercancel", trayUp);
 function placeScenery(kind, x, y, dropped = false) {
   if (kind === "train" || kind === "shorty") {
     const near = nearestTrack(state.L, x, y, dropped ? 80 : Infinity);
-    if (!near) { hint(dropped ? "Drop the train onto some track" : "Lay some track first, then add the train"); render(); return; }
+    if (!near) { hint(_(dropped ? "Drop the train onto some track" : "Lay some track first, then add the train")); render(); return; }
     snapshot();
     const style = kind === "shorty" ? "shorty" : "emu";
     const t = addTrain(state.L, x, y, style === "shorty" ? 3 : 2, style);
     state.sel = { kind: "scenery", id: t.id };
     state.last = null;
     changed();
-    hint(trainHint(t) + ". Use + to add cars, drag it along the track");
+    hint(_("{train}. Use + to add cars, drag it along the track", { train: trainHint(t) }));
     return;
   }
   snapshot();
@@ -643,8 +646,8 @@ function placeScenery(kind, x, y, dropped = false) {
   state.sel = { kind: "scenery", id: item.id };
   state.last = null;
   changed();
-  hint(snapped ? "Platform lined up beside the track. Drag to move it, Rotate to turn it"
-    : `${SCENERY[kind].label} added. Drag to move it, Rotate to turn it`);
+  hint(snapped ? _("Platform lined up beside the track. Drag to move it, Rotate to turn it")
+    : _("{label} added. Drag to move it, Rotate to turn it", { label: _(SCENERY[kind].label) }));
 }
 
 function place(type) {
@@ -658,7 +661,7 @@ function place(type) {
     const lastFree = (state.last && open.find((e) => e.piece === state.last.id && e.end === state.last.out))
       || [...open].sort((a, b) => b.piece - a.piece || b.end - a.end)[0];
     if (lastFree) at = { piece: lastFree.piece, end: lastFree.end };
-    else { hint("Tap an orange end first, to say where the piece goes"); return; }
+    else { hint(_("Tap an orange end first, to say where the piece goes")); return; }
   }
   snapshot();
   const len = PIECES[type].adjustable && at ? fitExpansion(L, at, type, state.conn) ?? undefined : undefined;
@@ -666,8 +669,8 @@ function place(type) {
   const out = defaultOut(type, 0);
   state.last = { id: inst.id, type, at, via: 0, out, side: state.side, len: inst.len };
   if (PIECES[type].adjustable) {
-    setTimeout(() => hint(len !== undefined ? `Expansion track stretched to ${Math.round(inst.len)} mm to meet the next end`
-      : `Expansion track at ${inst.len} mm. Tap it to change its length`), 0);
+    setTimeout(() => hint(len !== undefined ? _("Expansion track stretched to {n} mm to meet the next end", { n: Math.round(inst.len) })
+      : _("Expansion track at {n} mm. Tap it to change its length", { n: inst.len })), 0);
   }
   state.sel = { kind: "end", piece: inst.id, end: out };
   if (!at) state.view = { cx: inst.x + 300, cy: inst.y, scale: Math.min(W / 1500, H / 900) };
@@ -724,7 +727,7 @@ function refreshTools() {
   $("rotate").hidden = !(sel?.kind === "piece" || sel?.kind === "scenery");
   const tr = sel?.kind === "scenery" ? findScenery(state.L, sel.id) : null;
   const onTrain = tr && isTrain(tr);
-  $("rotate").textContent = onTrain ? "Turn round" : "Rotate";
+  $("rotate").textContent = _(onTrain ? "Turn round" : "Rotate");
   $("carTools").hidden = !onTrain;
   // track tools have nothing to do with scenery, so make room
   const scen = sel?.kind === "scenery";
@@ -732,7 +735,7 @@ function refreshTools() {
   $("flip").hidden = scen;
   $("join").hidden = scen;
   if (onTrain) {
-    $("carCount").textContent = `${tr.cars} car${tr.cars > 1 ? "s" : ""}`;
+    $("carCount").textContent = _n(tr.cars, "{n} car", "{n} cars");
     $("carLess").disabled = tr.cars <= 1;
     $("carMore").disabled = tr.cars >= MAX_CARS;
   }
@@ -843,7 +846,7 @@ canvas.addEventListener("wheel", (e) => {
 const clampScale = (s) => Math.min(6, Math.max(0.03, s));
 
 function trainHint(t) {
-  return `${carOf(t).label}: ${t.cars} car${t.cars > 1 ? "s" : ""}, ${(trainLength(t) / 1000).toFixed(2)} m long`;
+  return _n(t.cars, "{label}: {n} car, {m} m long", "{label}: {n} cars, {m} m long", { label: _(carOf(t).label), m: (trainLength(t) / 1000).toFixed(2) });
 }
 
 function grabTarget(px, py) {
@@ -870,8 +873,8 @@ function finishMove(g) {
   if (g.kind === "train") { /* already on the track */ }
   else if (g.kind === "scenery") {
     const item = findScenery(state.L, g.id);
-    if (item && snapPlatform(item, state.L.pieces.flatMap((p) => piecePolylines(p)), 30)) hint("Platform lined up beside the track");
-  } else if (snapPieces(state.L, g.ids)) hint("Joined up");
+    if (item && snapPlatform(item, state.L.pieces.flatMap((p) => piecePolylines(p)), 30)) hint(_("Platform lined up beside the track"));
+  } else if (snapPieces(state.L, g.ids)) hint(_("Joined up"));
   changed();
 }
 
@@ -883,24 +886,26 @@ function tap(px, py) {
     state.sel = { kind: "end", piece: end.piece, end: end.end };
     state.last = null;
     const p = findPiece(state.L, end.piece);
-    hint(`End of ${PIECES[p.type].label}: pick a piece to join on here, or Delete to remove this piece`);
+    hint(_("End of {label}: pick a piece to join on here, or Delete to remove this piece", { label: _(PIECES[p.type].label) }));
   } else {
     const joint = conn.joints.find((j) => hit(j.x, j.y, 16));
     if (joint) {
       state.sel = { kind: "joint", key: joint.key };
-      hint("Joint: Normal passes power on, Gap cuts it (a block edge), Feed brings power in");
+      hint(_("Joint: Normal passes power on, Gap cuts it (a block edge), Feed brings power in"));
     } else {
       const piece = pickPiece(px, py);
       // the train sits on top of the track, so it gets the first chance
       const train = state.L.scenery.find((it) => isTrain(it) && hitItem(it, wx(px), wy(py), 4 / state.view.scale));
       const item = train || (piece ? null : [...state.L.scenery].reverse().find((it) => hitItem(it, wx(px), wy(py), 6 / state.view.scale)));
-      if (train) { state.sel = { kind: "scenery", id: train.id }; hint(trainHint(train) + ". Drag it along the track"); render(); refreshTools(); return; }
+      if (train) { state.sel = { kind: "scenery", id: train.id }; hint(_("{train}. Drag it along the track", { train: trainHint(train) })); render(); refreshTools(); return; }
       state.sel = piece ? { kind: "piece", id: piece.id } : item ? { kind: "scenery", id: item.id } : null;
       if (piece) {
         const n = groupOf(state.L, piece.id, conn).size;
-        hint(PIECES[piece.type].label + (hasSide(piece.type) ? (piece.side === "L" ? ", left" : ", right") : "")
-          + ` selected. Drag to move ${n > 1 ? `it and the ${n - 1} pieces joined to it` : "it"}`);
-      } else if (item) hint(`${SCENERY[item.kind].label} selected. Drag to move it`);
+        let label = _(PIECES[piece.type].label);
+        if (hasSide(piece.type)) label = _(piece.side === "L" ? "{label}, left" : "{label}, right", { label });
+        hint(n > 1 ? _("{label} selected. Drag to move it and the {n} pieces joined to it", { label, n: n - 1 })
+          : _("{label} selected. Drag to move it", { label }));
+      } else if (item) hint(_("{label} selected. Drag to move it", { label: _(SCENERY[item.kind].label) }));
     }
     state.last = null;
   }
@@ -967,7 +972,7 @@ $("rotate").onclick = () => {
   if (sel?.kind === "scenery") {
     const item = findScenery(state.L, sel.id);
     if (!item) return;
-    if (isTrain(item)) { snapshot(); item.dir = -item.dir; changed(); hint("Turned round"); return; }
+    if (isTrain(item)) { snapshot(); item.dir = -item.dir; changed(); hint(_("Turned round")); return; }
     snapshot(); item.rot = (item.rot + 15) % 360; changed();
   } else if (sel?.kind === "piece") {
     const p = findPiece(state.L, sel.id);
@@ -1001,17 +1006,17 @@ $("lenIn").oninput = () => {
 $("lenIn").onchange = () => { lenSnap = false; changed(); };
 $("join").onclick = () => {
   const end = state.sel?.kind === "end" ? { piece: state.sel.piece, end: state.sel.end } : null;
-  hint("Looking for pieces that fit…");
+  hint(_("Looking for pieces that fit…"));
   // let the hint show before the search runs
   setTimeout(() => {
     const before = serialize(state.L);
     const r = autoJoin(state.L, end);
-    if (r.error) { hint(r.error); return; }
+    if (r.error) { hint(_(r.error)); return; }
     state.undo.push(before);
     state.sel = null;
     state.last = null;
     changed();
-    hint(`Joined with ${describeSteps(r.steps)}`);
+    hint(_("Joined with {steps}", { steps: describeSteps(r.steps) }));
   }, 30);
 };
 for (const b of document.querySelectorAll("[data-joint]")) {
@@ -1069,7 +1074,7 @@ $("fileIn").onchange = async () => {
     const L = deserialize(await f.text());
     snapshot(); state.L = L; state.sel = null; state.last = null; fit(); changed();
   } catch (err) {
-    hint("That file isn't a layout: " + err.message);
+    hint(_("That file isn't a layout: {msg}", { msg: err.message }));
   }
   $("fileIn").value = "";
 };
@@ -1093,8 +1098,23 @@ function hint(text) {
 
 window.addEventListener("resize", resize);
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", render);
-buildPalette();
+// English or Japanese: the button shows the other language
+function applyLang() {
+  translateDom();
+  const ja = getLang() === "ja";
+  $("langBtn").textContent = ja ? "EN" : "日本語";
+  $("langBtn").lang = ja ? "en" : "ja";
+  $("langBtn").title = ja ? "Show the planner in English" : _("Show the planner in Japanese");
+  document.title = _("Unitrack Planner");
+  buildPalette();
+  refreshTools();
+  render();
+  if (!$("parts").hidden) renderParts();
+}
+$("langBtn").onclick = () => { setLang(getLang() === "ja" ? "en" : "ja"); applyLang(); };
+
 state.conn = connections(state.L);
+applyLang();
 resize();
 fit();
 render();

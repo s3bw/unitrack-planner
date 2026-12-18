@@ -20,6 +20,7 @@ The **?** button in the app explains all of this too, and opens by itself the fi
 - Pinch or scroll to zoom, drag to pan.
 - When two ends nearly meet but don't, a red dashed line shows the gap in mm. Ends within 1.5 mm and 1° join by themselves, which is about the play Unitrack joiners take up.
 - **Join** fills the space between two open ends with track: the selected end to its nearest open end, or else the two closest open ends. It searches for the cheapest chain of everyday pieces, weighting each piece by price and how hard it is to buy. It doesn't check for crossing other track, and Undo removes what it added.
+- **English or Japanese:** the planner opens in Japanese when the browser's language is Japanese, and the button at the top switches between English and 日本語 (the choice is remembered). Track pieces use Kato's own Japanese names.
 - **Parts** shows the size, track length, blocks (and any without a feed), whether it fits your board, and the list of Kato items and packets to buy with a rough UK price and total. Pieces that are less common or only come in sets are marked, in the list and with a dot in the tray. **Copy list** puts it on the clipboard.
 - **Layouts** has Kato's M1 and M2 sets, the V3–V6 variation sets added to M1 (V1 is the siding in M2; V2 is a viaduct, which needs height), and an oval with four passing loops split into 12 blocks. It also downloads or opens a layout file. Your layout saves itself in the browser.
 
@@ -61,4 +62,5 @@ node --test test/*.test.mjs
 - `js/autojoin.js`: the Join search
 - `js/scenery.js`: the scenery mock-ups
 - `js/train.js`: the scale train and walking along the track
+- `js/i18n.js`: English and Japanese text
 - `js/app.js`: the canvas, touch input and panels

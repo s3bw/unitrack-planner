@@ -1,5 +1,6 @@
 // The layout: placed pieces, how their ends join, the parts list, and preset layouts.
 import { PIECES, EXTRAS, shapeOf, partOf, hasSide, clampLen } from "./catalog.js";
+import { _ } from "./i18n.js";
 
 export const JOIN_TOL = 1.5; // mm: Unitrack joiners take up this much play
 export const ANGLE_TOL = 1.0; // degrees
@@ -258,8 +259,8 @@ export function partsList(L, conn = connections(L)) {
     const part = partOf(p.type, p.side);
     const key = p.type + (def.parts ? p.side : "");
     if (!rows.has(key)) {
-      const sideName = def.parts ? (p.side === "L" ? " (left)" : " (right)") : "";
-      rows.set(key, { key, label: def.label + sideName, part, pack: def.pack, count: 0, note: def.note || "",
+      const sideName = def.parts ? _(p.side === "L" ? " (left)" : " (right)") : "";
+      rows.set(key, { key, label: _(def.label) + sideName, part, pack: def.pack, count: 0, note: def.note ? _(def.note) : "",
         price: def.price ?? null, est: def.est ?? null, tier: def.tier });
     }
     rows.get(key).count++;
@@ -279,7 +280,7 @@ export function partsList(L, conn = connections(L)) {
     const packs = Math.max(...group.map((r) => r.packs));
     group.forEach((r, i) => {
       r.packs = i === 0 ? packs : 0;
-      if (i > 0) r.note = `In the same ${r.part} packs as the ${group[0].label}s`;
+      if (i > 0) r.note = _("In the same {part} packs as the {label}s", { part: r.part, label: group[0].label });
     });
   }
 
@@ -287,12 +288,12 @@ export function partsList(L, conn = connections(L)) {
   const feeds = conn.joints.filter((j) => L.joints[j.key] === "feed").length;
   const turnouts = L.pieces.filter((p) => PIECES[p.type].group === "Turnout").length;
   const X = EXTRAS;
-  if (ins) out.push({ key: "ins", label: X.insulated.label, part: X.insulated.part, pack: 20, price: X.insulated.price, tier: "common",
-    count: ins * 2, packs: Math.ceil((ins * 2) / 20), note: ins + " insulated joints, 2 joiners each" });
-  if (feeds) out.push({ key: "feed", label: X.feeder.label, part: X.feeder.part, pack: 1, price: X.feeder.price, tier: "common",
-    count: feeds, packs: feeds, note: "One packet (a pair of joiners) per feed" });
-  if (turnouts) out.push({ key: "sw", label: X.switch.label, part: X.switch.part, pack: 1, price: X.switch.price, tier: "common",
-    count: turnouts, packs: turnouts, note: "Only if you use Kato's switches rather than your own control" });
+  if (ins) out.push({ key: "ins", label: _(X.insulated.label), part: X.insulated.part, pack: 20, price: X.insulated.price, tier: "common",
+    count: ins * 2, packs: Math.ceil((ins * 2) / 20), note: _("{n} insulated joints, 2 joiners each", { n: ins }) });
+  if (feeds) out.push({ key: "feed", label: _(X.feeder.label), part: X.feeder.part, pack: 1, price: X.feeder.price, tier: "common",
+    count: feeds, packs: feeds, note: _("One packet (a pair of joiners) per feed") });
+  if (turnouts) out.push({ key: "sw", label: _(X.switch.label), part: X.switch.part, pack: 1, price: X.switch.price, tier: "common",
+    count: turnouts, packs: turnouts, note: _("Only if you use Kato's switches rather than your own control") });
   for (const r of out) {
     r.cost = r.price != null ? r.packs * r.price : r.est != null ? r.packs * r.est : null;
     r.estimated = r.price == null && r.est != null;
