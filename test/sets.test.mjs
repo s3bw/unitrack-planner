@@ -46,9 +46,11 @@ test("V3 has three #6 turnouts and three buffer stops", () => {
 test("cost: whole packets, and unpriced items listed", () => {
   const rows = partsList(PRESETS.m1.build());
   const c = costOf(rows);
-  // 1 pack of 4 S248 (9.80), 1 S124 (8.80), 1 S62 (8.75), 2 packs of R315 (11.75)
-  assert.ok(Math.abs(c.total - (9.8 + 8.8 + 8.75 + 2 * 11.75)) < 0.01);
-  assert.deepEqual(c.unpriced.map((r) => r.part).sort(), ["20-021", "20-041"]);
+  // 1 pack of 4 S248 (9.80), 1 S124 (8.80), 1 S62 (8.75), 2 packs of R315 (11.75),
+  // the feeder (7.79) and a guessed £6 for the road crossing
+  assert.ok(Math.abs(c.total - (9.8 + 8.8 + 8.75 + 2 * 11.75 + 7.79 + 6)) < 0.01);
+  assert.deepEqual(c.estimated.map((r) => r.part), ["20-021"]);
+  assert.equal(c.unpriced.length, 0);
 });
 
 test("set-only pieces cost more to plan with than common ones", () => {
@@ -103,3 +105,16 @@ for (const name of ["dogbone117", "dogbone315"]) {
     assert.equal(c.joints.length, L.pieces.length); // a single loop has as many joints as pieces
   });
 }
+
+test("the video's dog-bone closes, with two joints taking up about 2 mm of play", () => {
+  const L = PRESETS.dogboneVideo.build();
+  const c = connections(L);
+  assert.equal(c.open.length, 0);
+  assert.equal(c.gaps.length, 0);
+  const play = c.joints.filter((j) => j.play);
+  assert.equal(play.length, 2);
+  for (const j of play) assert.ok(j.d < 2.5);
+  // the short straights share one 20-092 pack
+  const rows = partsList(L).filter((r) => r.part === "20-092");
+  assert.equal(rows.reduce((a, r) => a + r.packs, 0), 1);
+});

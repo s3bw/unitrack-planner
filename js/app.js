@@ -14,7 +14,7 @@ const canvas = $("view");
 const ctx = canvas.getContext("2d");
 
 const PALETTE = ["S248", "S186", "S124", "S64", "S62", "F62", "X124", "R315_45", "R315_15", "R282_45", "R348_45", "R183_45",
-  "R481_15", "R718_15", "T6", "T4", "XP", "S60", "E62"];
+  "R481_15", "R718_15", "R117_45", "R249_15", "T6", "T4", "XP", "S45", "S38", "S33", "S29", "S60", "E62", "DT248"];
 const SCENE_PALETTE = ["train", "platform", "station", "shop", "tree"];
 const isTrain = (it) => it.kind === "train";
 // hit test for any scenery item, the train included
@@ -132,6 +132,7 @@ function render() {
   for (const j of conn.joints) {
     const st = state.L.joints[j.key];
     const isSel = state.sel?.kind === "joint" && state.sel.key === j.key;
+    if (j.play && !st) dot(j.x, j.y, 5, css("--less"));
     if (st === "ins") tick(j.a, css("--gap"), 34, 4);
     if (st === "feed") dot(j.x, j.y, 7, css("--feed"), "F");
     if (isSel) ring(j.x, j.y, 13, css("--accent"));
@@ -430,6 +431,8 @@ function renderStatus(conn) {
   if (conn.joints.some((j) => state.L.joints[j.key] === "ins")) parts.push(`${bl.length} blocks`);
   if (conn.open.length) parts.push(`${conn.open.length} open ends`);
   if (state.L.scenery.length) parts.push(`${state.L.scenery.length} scenery`);
+  const play = conn.joints.filter((j) => j.play);
+  if (play.length) parts.push(`${play.length} joint${play.length > 1 ? "s" : ""} with play`);
   if (conn.gaps.length) parts.push(`<span class="warn">${conn.gaps.length} gap${conn.gaps.length > 1 ? "s" : ""}</span>`);
   $("status").innerHTML = parts.join(" · ");
 }
@@ -454,6 +457,7 @@ function renderParts() {
       <dt>Track</dt><dd>${(trackLength(L) / 1000).toFixed(2)} m</dd>
       ${hasGaps ? `<dt>Blocks</dt><dd>${bl.length}${unfed ? ` <span class="bad">(${unfed} without a feed)</span>` : ` <span class="ok">all fed</span>`}</dd>` : ""}
       <dt>Open ends</dt><dd>${conn.open.length || "none"}</dd>
+      ${conn.joints.some((j) => j.play) ? `<dt>Play</dt><dd>${conn.joints.filter((j) => j.play).map((j) => j.d.toFixed(1) + " mm").join(", ")} <span class="note">ends this close still join; the joiners take up the difference</span></dd>` : ""}
       ${conn.gaps.length ? `<dt>Gaps</dt><dd class="bad">${conn.gaps.map((g) => g.d.toFixed(1) + " mm").join(", ")}</dd>` : ""}
     </dl>
     <div class="board">
@@ -470,10 +474,11 @@ function renderParts() {
           <td>${r.part || "–"}</td>
           <td class="n">${r.count}</td>
           <td class="n">${r.packs}${r.pack > 1 ? `<div class="note">of ${r.pack}</div>` : ""}</td>
-          <td class="n">${r.cost != null ? money(r.cost) : "–"}</td>
+          <td class="n">${r.cost != null ? (r.estimated ? "~" : "") + money(r.cost) : "–"}</td>
         </tr>`).join("") || `<tr><td colspan="5" class="small">No track yet.</td></tr>`}
       </tbody>
-      ${rows.length ? `<tfoot><tr><td colspan="4">Estimated total${cost.unpriced.length ? `<div class="note">Leaves out ${cost.unpriced.length} item${cost.unpriced.length > 1 ? "s" : ""} with no price: ${cost.unpriced.map((r) => esc(r.label)).join(", ")}</div>` : ""}</td><td class="n">${money(cost.total)}</td></tr></tfoot>` : ""}
+      ${rows.length ? `<tfoot><tr><td colspan="4">Estimated total${cost.unpriced.length ? `<div class="note">Leaves out ${cost.unpriced.length} item${cost.unpriced.length > 1 ? "s" : ""} with no price: ${cost.unpriced.map((r) => esc(r.label)).join(", ")}</div>` : ""}</td><td class="n">${cost.estimated.length ? "~" : ""}${money(cost.total)}</td></tr></tfoot>` : ""}
+    ${cost.estimated.length ? `<p class="small">~ marks a guess from similar Kato packs, where we haven't found a UK price: ${cost.estimated.map((r) => esc(r.label)).join(", ")}.</p>` : ""}
     </table>
     ${cost.hard.length ? `<p class="small warnbox">Harder to buy: ${cost.hard.map((r) => `${esc(r.label)} (${TIERS[r.tier].label.toLowerCase()})`).join(", ")}. ${cost.hard.some((r) => r.tier === "set") ? "Set-only pieces mean buying the set they come in, or hunting for spares second-hand. " : ""}Swapping to common pieces usually costs less.</p>` : ""}
     ${L.scenery.length ? `<p class="small">Scenery mock-ups (${L.scenery.length}) are only for planning space, so they aren't in the list.</p>` : ""}

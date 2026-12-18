@@ -3,7 +3,9 @@ import { PIECES, EXTRAS, shapeOf, partOf, hasSide, clampLen } from "./catalog.js
 
 export const JOIN_TOL = 1.5; // mm: Unitrack joiners take up this much play
 export const ANGLE_TOL = 1.0; // degrees
-export const GAP_NEAR = 60; // mm: report open ends this close to each other as a gap
+export const GAP_NEAR = 60;
+// Unitrack joiners have a little give: ends this close still go together, with some play
+export const PLAY_TOL = 2.5; // mm: report open ends this close to each other as a gap
 
 const rad = (d) => (d * Math.PI) / 180;
 export const norm = (a) => {
@@ -177,10 +179,10 @@ export function connections(L) {
   const used = new Set();
   const joints = [];
   for (const c of cands) {
-    if (c.d > JOIN_TOL || c.turn > ANGLE_TOL) continue;
+    if (c.d > PLAY_TOL || c.turn > ANGLE_TOL) continue;
     if (used.has(endKey(c.a)) || used.has(endKey(c.b))) continue;
     used.add(endKey(c.a)); used.add(endKey(c.b));
-    joints.push({ ...c, key: jointKey(c.a, c.b), x: (c.a.x + c.b.x) / 2, y: (c.a.y + c.b.y) / 2 });
+    joints.push({ ...c, key: jointKey(c.a, c.b), x: (c.a.x + c.b.x) / 2, y: (c.a.y + c.b.y) / 2, play: c.d > JOIN_TOL });
   }
   const open = ends.filter((e) => !used.has(endKey(e)));
   const gaps = [];
@@ -258,12 +260,28 @@ export function partsList(L, conn = connections(L)) {
     if (!rows.has(key)) {
       const sideName = def.parts ? (p.side === "L" ? " (left)" : " (right)") : "";
       rows.set(key, { key, label: def.label + sideName, part, pack: def.pack, count: 0, note: def.note || "",
-        price: def.price ?? null, tier: def.tier });
+        price: def.price ?? null, est: def.est ?? null, tier: def.tier });
     }
     rows.get(key).count++;
   }
   const out = [...rows.values()].sort((a, b) => order(a.key) - order(b.key));
   for (const r of out) r.packs = Math.ceil(r.count / r.pack);
+  // pieces that come together in one mixed pack (like Kato's short straight packs):
+  // buy enough packs for whichever runs out first, and count them once
+  const byPart = new Map();
+  for (const r of out) {
+    if (!PIECES[r.key]?.mixedPack) continue;
+    if (!byPart.has(r.part)) byPart.set(r.part, []);
+    byPart.get(r.part).push(r);
+  }
+  for (const group of byPart.values()) {
+    if (group.length < 2) continue;
+    const packs = Math.max(...group.map((r) => r.packs));
+    group.forEach((r, i) => {
+      r.packs = i === 0 ? packs : 0;
+      if (i > 0) r.note = `In the same ${r.part} packs as the ${group[0].label}s`;
+    });
+  }
 
   const ins = conn.joints.filter((j) => L.joints[j.key] === "ins").length;
   const feeds = conn.joints.filter((j) => L.joints[j.key] === "feed").length;
@@ -275,7 +293,10 @@ export function partsList(L, conn = connections(L)) {
     count: feeds, packs: feeds, note: "One packet (a pair of joiners) per feed" });
   if (turnouts) out.push({ key: "sw", label: X.switch.label, part: X.switch.part, pack: 1, price: X.switch.price, tier: "common",
     count: turnouts, packs: turnouts, note: "Only if you use Kato's switches rather than your own control" });
-  for (const r of out) r.cost = r.price != null ? r.packs * r.price : null;
+  for (const r of out) {
+    r.cost = r.price != null ? r.packs * r.price : r.est != null ? r.packs * r.est : null;
+    r.estimated = r.price == null && r.est != null;
+  }
   return out;
 }
 
@@ -284,6 +305,7 @@ export function costOf(rows) {
   const priced = rows.filter((r) => r.cost != null);
   return {
     total: priced.reduce((s, r) => s + r.cost, 0),
+    estimated: rows.filter((r) => r.estimated),
     unpriced: rows.filter((r) => r.cost == null),
     hard: rows.filter((r) => r.tier && r.tier !== "common"),
   };
@@ -496,6 +518,29 @@ export const PRESETS = {
       }
       autoFeeds(L);
       L.board = { w: 1800, h: 750 };
+      return L;
+    },
+  },
+  dogboneVideo: {
+    label: "Desk dog-bone from Takanaka railway's video",
+    // Track plan from the video "how to build kato n scale desktop layout": Kato double track
+    // down the middle and an R117 balloon at each end. At each end the back track runs on
+    // with short straights into five R117 curves, then an S-bend of two R249 15° curves
+    // with an S33 between, and one last R117 into the front track.
+    // The two short straights read as S33 and S38 on the plan; they leave about 2 mm,
+    // which the Unitrack joiners take up.
+    build(n = 4) {
+      const L = newLayout();
+      const first = attach(L, null, "DT248");
+      let last = first;
+      for (let i = 1; i < n; i++) last = attach(L, { piece: last.id, end: 1 }, "DT248", "L", 0);
+      const end = (from, turn, back) => chain(L, from, [
+        "S33", "S38", "S64", "S124", ...rep({ type: "R117_45", side: turn }, 5),
+        { type: "R249_15", side: turn }, "S33", { type: "R249_15", side: back }, { type: "R117_45", side: back },
+      ]);
+      end({ piece: first.id, end: 2 }, "L", "R"); // left balloon, from the back track
+      end({ piece: last.id, end: 3 }, "R", "L"); // right balloon, the mirror image
+      L.board = { w: 1800, h: 300 };
       return L;
     },
   },

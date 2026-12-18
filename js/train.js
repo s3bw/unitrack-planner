@@ -5,7 +5,7 @@
 // route: which end of the piece the front's route runs to from end 0 (1, or 2 on a turnout's curve)
 // u: how far the front is from end 0 along that route, in mm
 // dir: +1 if the train faces towards `route`'s end (so the cars trail back towards end 0), -1 if not
-import { PIECES, shapeOf } from "./catalog.js";
+import { PIECES, shapeOf, routesOf } from "./catalog.js";
 import { connections, findPiece } from "./layout.js";
 
 export const CAR = { length: 130, gap: 3, width: 19 };
@@ -18,20 +18,26 @@ function toWorld(inst, x, y) {
   return { x: inst.x + c * x - s * y, y: inst.y + s * x + c * y };
 }
 
-// The centreline from end 0 to end `to`, as a length and a point-at-distance function.
-function route(inst, to) {
+// Route number `ri` through a piece (see routesOf): its two ends, length and a
+// point-at-distance function measured from the route's first end.
+function route(inst, ri) {
   const sh = shapeOf(inst.type, inst.side, inst.len);
-  const p = sh.paths[to === 2 ? 1 : 0];
+  const [a, b, pi] = routesOf(inst.type, inst.side, inst.len)[ri];
+  const p = sh.paths[pi];
   if (p.kind === "line") {
-    const len = p.x2 - p.x1;
-    return { len, at: (d) => toWorld(inst, p.x1 + d, 0) };
+    const len = Math.hypot(p.x2 - p.x1, p.y2 - p.y1);
+    const ux = (p.x2 - p.x1) / len, uy = (p.y2 - p.y1) / len;
+    return { a, b, len, at: (d) => toWorld(inst, p.x1 + ux * d, p.y1 + uy * d) };
   }
   const len = p.r * rad(p.deg);
-  return { len, at: (d) => { const t = d / p.r; return toWorld(inst, p.r * Math.sin(t), p.s * p.r * (1 - Math.cos(t))); } };
+  return { a, b, len, at: (d) => { const t = d / p.r; return toWorld(inst, p.r * Math.sin(t), p.s * p.r * (1 - Math.cos(t))); } };
 }
 
-function endCount(inst) {
-  return shapeOf(inst.type, inst.side, inst.len).ends.length;
+// The route to take when a train comes into a piece at end `e` (straight route first at points)
+function routeFrom(inst, e) {
+  const rs = routesOf(inst.type, inst.side, inst.len);
+  const i = rs.findIndex((r) => r[0] === e || r[1] === e);
+  return i < 0 ? null : route(inst, i);
 }
 
 // Walk back along the track from the train's front, and return a function giving the
@@ -46,33 +52,24 @@ export function trainPath(L, t, conn = connections(L)) {
   const first = findPiece(L, t.piece);
   if (!first) return null;
   const segs = []; // { len, at(d) } where d runs away from the front
-  const r0 = route(first, t.route);
+  // t.route is the route number plus one (so 1 is a piece's first route)
+  const r0 = route(first, Math.max(0, (t.route || 1) - 1));
   const u = Math.min(Math.max(t.u, 0), r0.len);
   // first piece: from the front back to the end the train trails towards
   let exit;
-  if (t.dir > 0) { segs.push({ len: u, at: (d) => r0.at(u - d) }); exit = 0; }
-  else { segs.push({ len: r0.len - u, at: (d) => r0.at(u + d) }); exit = t.route; }
+  if (t.dir > 0) { segs.push({ len: u, at: (d) => r0.at(u - d) }); exit = r0.a; }
+  else { segs.push({ len: r0.len - u, at: (d) => r0.at(u + d) }); exit = r0.b; }
   let cur = first;
   for (let guard = 0; guard < 200; guard++) {
     const next = partner.get(cur.id + ":" + exit);
     if (!next) break;
     const q = findPiece(L, next.piece);
     if (!q) break;
-    const n = endCount(q);
-    if (n < 2) { // a buffer stop: run up to the stop and no further
-      const r = route(q, 1);
-      segs.push({ len: r.len, at: (d) => r.at(d) });
-      break;
-    }
-    if (next.end === 0) {
-      const r = route(q, 1);
-      segs.push({ len: r.len, at: (d) => r.at(d) });
-      exit = 1;
-    } else {
-      const r = route(q, next.end);
-      segs.push({ len: r.len, at: (d) => r.at(r.len - d) });
-      exit = 0;
-    }
+    const r = routeFrom(q, next.end);
+    if (!r) break;
+    if (r.a === r.b) { segs.push({ len: r.len, at: (d) => r.at(d) }); break; } // a buffer stop
+    if (next.end === r.a) { segs.push({ len: r.len, at: (d) => r.at(d) }); exit = r.b; }
+    else { segs.push({ len: r.len, at: (d) => r.at(r.len - d) }); exit = r.a; }
     cur = q;
   }
   const total = segs.reduce((a, s) => a + s.len, 0);
@@ -109,10 +106,10 @@ export function trainCars(L, t, conn) {
 export function nearestTrack(L, x, y, reach = Infinity) {
   let best = null;
   for (const p of L.pieces) {
-    const n = endCount(p);
-    const routes = n === 3 ? [1, 2] : [1];
-    for (const to of routes) {
-      const r = route(p, to);
+    const n = routesOf(p.type, p.side, p.len).length;
+    for (let ri = 0; ri < n; ri++) {
+      const r = route(p, ri);
+      const to = ri + 1;
       const steps = Math.max(2, Math.ceil(r.len / 4));
       for (let i = 0; i <= steps; i++) {
         const u = (r.len * i) / steps;

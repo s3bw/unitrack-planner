@@ -48,3 +48,12 @@ test("a train runs through a passing loop's turnout on the straight route", () =
   const cars = trainCars(L, t, connections(L));
   for (const c of cars) assert.ok(nearestTrack(L, c.mid.x, c.mid.y).d < 8);
 });
+
+test("a train runs along double track and round the video dog-bone's balloon", () => {
+  const L = PRESETS.dogboneVideo.build();
+  const t = addTrain(L, 100, 33, 6); // on the back track of the first double-track piece
+  const cars = trainCars(L, t, connections(L));
+  for (const c of cars) assert.ok(nearestTrack(L, c.mid.x, c.mid.y).d < 8);
+  // six cars are longer than the straight behind it, so the tail is round the balloon
+  assert.ok(Math.min(...cars.map((c) => c.mid.y)) < -50);
+});
